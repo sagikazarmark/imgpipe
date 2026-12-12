@@ -3,11 +3,40 @@ use dioxus::dioxus_core::{Task, spawn_forever};
 use dioxus::html::FileData;
 use dioxus::prelude::*;
 use gloo_timers::future::TimeoutFuture;
-use imgpipe::{Pipeline, Step, config::PipelineFile, steps::Fit};
+use imgpipe::{
+    Pipeline, Step,
+    config::PipelineFile,
+    steps::{Fit, Length},
+};
 use std::{
     rc::Rc,
     sync::atomic::{AtomicUsize, Ordering},
 };
+
+#[derive(Clone, PartialEq)]
+pub struct SizeInput {
+    pub value: String,
+    pub percent: bool,
+}
+
+impl SizeInput {
+    pub fn pixels(value: String) -> Self {
+        Self {
+            value,
+            percent: false,
+        }
+    }
+
+    fn parse(&self) -> Option<Length> {
+        if self.percent {
+            let n = self.value.parse::<f32>().ok()?;
+            (n > 0. && n <= 100.).then_some(Length::Percent(n))
+        } else {
+            let n = self.value.parse::<u32>().ok()?;
+            (n > 0).then_some(Length::Px(n))
+        }
+    }
+}
 
 #[derive(Clone, PartialEq)]
 pub struct Row {
@@ -16,7 +45,7 @@ pub struct Row {
     pub step: Step,
     pub enabled: bool,
     pub expanded: bool,
-    pub invalid_sizes: [Option<String>; 3],
+    pub invalid_sizes: [Option<SizeInput>; 3],
 }
 
 impl Row {
@@ -36,18 +65,19 @@ impl Row {
     }
 
     // Keep incomplete input in the editor, never in the worker's pipeline.
-    pub fn resize(&mut self, field: usize, input: String) {
-        let Step::Resize(p) = &mut self.step else {
+    pub fn set_size(&mut self, field: usize, input: SizeInput) {
+        let Some(size) = input.parse() else {
+            self.invalid_sizes[field] = Some(input);
             return;
         };
-        let size = [&mut p.width, &mut p.height, &mut p.max_long_side][field].as_mut();
-        let Some(size) = size else { return };
-        if let Ok(value @ 1..) = input.parse::<u32>() {
-            *size = value;
-            self.invalid_sizes[field] = None;
-        } else {
-            self.invalid_sizes[field] = Some(input);
+        match (&mut self.step, size) {
+            (Step::Crop(p), size) => p.rect[field + 2] = size,
+            (Step::Resize(p), Length::Px(px)) => {
+                *[&mut p.width, &mut p.height, &mut p.max_long_side][field] = Some(px);
+            }
+            _ => return,
         }
+        self.invalid_sizes[field] = None;
     }
 }
 
@@ -69,6 +99,19 @@ impl Editor {
         let mut file: PipelineFile =
             serde_json::from_str(text).map_err(|e| format!("Invalid pipeline: {e}"))?;
         for (index, step) in file.pipeline.steps.iter().enumerate() {
+            if let Step::Crop(p) = step {
+                for (name, value) in [("Width", p.rect[2]), ("Height", p.rect[3])] {
+                    if match value {
+                        Length::Px(n) => n == 0,
+                        Length::Percent(n) => n <= 0. || n > 100.,
+                    } {
+                        return Err(format!(
+                            "Step {}: {name} must be positive and percentages cannot exceed 100%.",
+                            index + 1
+                        ));
+                    }
+                }
+            }
             if let Step::Resize(p) = step {
                 let number = index + 1;
                 for (field, size) in [
@@ -150,6 +193,18 @@ impl Editor {
     pub fn remove(&mut self, index: usize) {
         let row = self.rows.remove(index);
         self.remember(Undo::Remove(index, row));
+    }
+
+    pub fn apply_position(&mut self, id: usize, step: Step) -> bool {
+        let Some(row) = self.rows.iter_mut().find(|row| row.id == id) else {
+            return false;
+        };
+        if row.step == step {
+            return false;
+        }
+        row.step = step;
+        self.history.clear();
+        true
     }
 
     pub fn undo_label(&self) -> Option<&'static str> {
@@ -392,11 +447,11 @@ impl Studio {
         self.changed(0);
     }
 
-    pub fn resize(mut self, index: usize, field: usize, input: String) {
+    pub fn set_size(mut self, index: usize, field: usize, input: SizeInput) {
         let mut editor = self.editor.write();
         editor.history.clear();
         let row = &mut editor.rows[index];
-        row.resize(field, input);
+        row.set_size(field, input);
         if row.enabled {
             drop(editor);
             self.changed(300);
@@ -636,6 +691,28 @@ mod tests {
     }
 
     #[test]
+    fn canvas_apply_targets_the_opening_row_and_preserves_undo_on_no_op() {
+        let mut editor = Editor::import(
+            r#"{"version":1,"steps":[{"op":"crop","rect":[1,2,3,4]},{"op":"trim"}]}"#,
+        )
+        .unwrap();
+        let original = editor.rows[0].clone();
+        editor.remove(1);
+        assert!(!editor.apply_position(original.id, original.step.clone()));
+        assert_eq!(editor.undo_label(), Some("Undo removal"));
+        let replacement = Editor::import(r#"{"version":1,"steps":[{"op":"trim"}]}"#).unwrap();
+        editor.replace(replacement);
+        assert!(!editor.apply_position(original.id, original.step));
+        assert_eq!(editor.rows[0].step.op(), "trim");
+        editor.undo();
+        let changed = Step::Crop(imgpipe::steps::Crop::new(
+            [imgpipe::steps::Length::Px(2); 4],
+        ));
+        assert!(editor.apply_position(original.id, changed));
+        assert_eq!(editor.undo_label(), None);
+    }
+
+    #[test]
     fn outputs_alone_are_a_draft() {
         let mut editor =
             Editor::import(r#"{"version":1,"outputs":[{"name":"image.png","format":"png"}]}"#)
@@ -647,6 +724,40 @@ mod tests {
     }
 
     #[test]
+    fn crop_dimensions_keep_invalid_drafts_out_of_the_pipeline() {
+        let mut editor =
+            Editor::import(r#"{"version":1,"steps":[{"op":"crop","rect":[0,0,20,"50%"]}]}"#)
+                .unwrap();
+        let rendered = editor.pipeline();
+        for (field, percent, value) in [
+            (0, false, ""),
+            (0, false, "0"),
+            (0, false, "1.5"),
+            (1, true, "101"),
+        ] {
+            editor.rows[0].set_size(
+                field,
+                SizeInput {
+                    value: value.into(),
+                    percent,
+                },
+            );
+            assert!(!editor.matches(&rendered));
+            assert_eq!(editor.pipeline(), rendered);
+        }
+        editor.rows[0].set_size(0, SizeInput::pixels("20".into()));
+        assert!(editor.invalid());
+        editor.rows[0].set_size(
+            1,
+            SizeInput {
+                value: "50".into(),
+                percent: true,
+            },
+        );
+        assert!(editor.matches(&rendered));
+    }
+
+    #[test]
     fn invalid_sizes_block_stale_results_until_corrected_or_disabled() {
         for (index, field) in ["width", "height", "max_long_side"].into_iter().enumerate() {
             let json =
@@ -655,14 +766,14 @@ mod tests {
             let mut editor = Editor::import(&json(50)).unwrap();
             let rendered = editor.pipeline();
             for input in ["", "0", "-1", "1.5", "4294967296"] {
-                editor.rows[0].resize(index, input.into());
+                editor.rows[0].set_size(index, SizeInput::pixels(input.into()));
                 assert!(!editor.matches(&rendered));
                 assert_eq!(editor.pipeline(), rendered);
             }
             editor.rows[0].enabled = false;
             assert!(editor.matches(&Pipeline::default()));
             editor.rows[0].enabled = true;
-            editor.rows[0].resize(index, "1".into());
+            editor.rows[0].set_size(index, SizeInput::pixels("1".into()));
             assert!(editor.matches(&Editor::import(&json(1)).unwrap().pipeline()));
         }
     }

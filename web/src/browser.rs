@@ -22,6 +22,58 @@ pub fn show_modal(event: MountedEvent) {
     let _ = dialog.show_modal();
 }
 
+// Keep the preview canvas mounted (and its pixels intact) when expanding it.
+// Listen on the document so Escape also works if a focused control disappears.
+pub fn use_preview_keys(mut expanded: Signal<bool>) {
+    let focus = use_focus();
+    use_hook(move || {
+        let document = web_sys::window().unwrap().document().unwrap();
+        let target = document.clone();
+        std::rc::Rc::new(gloo_events::EventListener::new_with_options(
+            &target,
+            "keydown",
+            gloo_events::EventListenerOptions::enable_prevent_default(),
+            move |event| {
+                if !*expanded.peek() || document.query_selector("dialog[open]").unwrap().is_some() {
+                    return;
+                }
+                let key = event.unchecked_ref::<web_sys::KeyboardEvent>();
+                match key.key().as_str() {
+                    "Escape" => {
+                        key.prevent_default();
+                        expanded.set(false);
+                        focus.call("#expand-preview".into());
+                    }
+                    "Tab" => {
+                        let controls = document.query_selector_all(
+                            ".expanded :is(button:enabled, input:enabled, select:enabled, a[href], [tabindex='0'])",
+                        ).unwrap();
+                        let count = controls.length();
+                        if count == 0 {
+                            return;
+                        }
+                        let active = document.active_element().map(web_sys::Node::from);
+                        let current = (0..count).find(|&i| controls.item(i) == active);
+                        let next = match (current, key.shift_key()) {
+                            (Some(0) | None, true) => count - 1,
+                            (Some(i), false) if i + 1 == count => 0,
+                            (None, false) => 0,
+                            _ => return,
+                        };
+                        key.prevent_default();
+                        let _ = controls
+                            .item(next)
+                            .unwrap()
+                            .unchecked_into::<web_sys::HtmlElement>()
+                            .focus();
+                    }
+                    _ => {}
+                }
+            },
+        ))
+    });
+}
+
 // Reordering can detach even a keyed node. Wait for the DOM commit (including
 // removal of any modal) before restoring keyboard focus.
 pub fn use_focus() -> Callback<String> {
@@ -127,7 +179,14 @@ pub async fn inspect(name: String, upload: Option<Blob>) -> Result<Source, Strin
         .unchecked_into::<ImageBitmap>();
     let (width, height) = (bitmap.width(), bitmap.height());
     bitmap.close();
-    if u64::from(width) * u64::from(height) > 32_000_000 {
+    let limits = crate::protocol::image_limits();
+    if width > limits.max_width || height > limits.max_height {
+        return Err(format!(
+            "Choose an image no wider than {} px or taller than {} px.",
+            limits.max_width, limits.max_height
+        ));
+    }
+    if u64::from(width) * u64::from(height) > limits.max_total_pixels {
         return Err("Choose an image up to 32 megapixels.".into());
     }
     Ok(Source {

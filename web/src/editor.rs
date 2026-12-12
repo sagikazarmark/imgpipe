@@ -60,12 +60,16 @@ fn step_title(step: &Step) -> Element {
 }
 
 #[component]
-pub fn Sidebar(mut studio: Studio) -> Element {
+pub fn Sidebar(
+    mut studio: Studio,
+    importing: bool,
+    mut positioning: Signal<Option<usize>>,
+    inert: bool,
+) -> Element {
     let mut editor = studio.editor;
     let mut picker = use_signal(|| false);
     let mut drag = use_signal(|| None::<usize>);
     let mut target = use_signal(|| None::<usize>);
-    let mut positioning = use_signal(|| None::<usize>);
     let focus = crate::browser::use_focus();
     let mut announcement = use_signal(String::new);
     let mut close_picker = move || {
@@ -84,6 +88,7 @@ pub fn Sidebar(mut studio: Studio) -> Element {
         .position(|row| row.enabled && row.invalid());
     rsx! {
         aside { class: "panel sidebar",
+            inert: inert.then_some(""),
             div { class: "pipeline-title flex items-center gap-2.5",
                 icon::Workflow { size: 20 }
                 h2 { "Pipeline" }
@@ -217,15 +222,15 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                                 div { class: "edit-position px-4 pb-3.5",
                                     Button {
                                         class: "w-full",
-                                        disabled: empty || preview.pending() || invalid.is_some_and(|first| first < i),
-                                        onclick: move |_| positioning.set(Some(i)),
+                                        disabled: importing || empty || preview.pending() || invalid.is_some_and(|first| first <= i),
+                                        onclick: move |_| positioning.set(Some(editor.peek().rows[i].id)),
                                         icon::Scan { size: 16 } "Edit on canvas"
                                     }
                                 }
                             }
                             Settings {
                                 row: row.clone(),
-                                onresize: move |(field, input)| studio.resize(i, field, input),
+                                onsize: move |(field, input)| studio.set_size(i, field, input),
                                 onchange: move |step| studio.setting(i, step),
                             }
                             div { class: "hidden gap-3 px-4.5 pb-3.5 text-xs pointer-coarse:flex",
@@ -261,7 +266,7 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                 }
                 div { class: "preview-status flex items-center gap-1.5", role: "status",
                     if let Some(index) = invalid {
-                        "Check the resize dimensions in step {index + 1}."
+                        "Check the dimensions in step {index + 1}."
                     } else if empty {
                         if busy { "Loading image…" } else { "Choose an image to preview the pipeline" }
                     } else if preview.pending() {
@@ -283,13 +288,18 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                 }
             }
         }
-        if let Some(index) = positioning() {
+        if let Some(id) = positioning() && let Some(index) = editor.read().rows.iter().position(|row| row.id == id) {
             PositionEditor {
+                key: "{id}",
                 studio, index,
                 finish: move |result: Result<Option<Step>, String>| {
                     positioning.set(None);
                     match result {
-                        Ok(Some(step)) => studio.edit(|editor| editor.rows[index].step = step),
+                        Ok(Some(step)) => {
+                            if editor.write().apply_position(id, step) {
+                                studio.changed(0);
+                            }
+                        }
                         Ok(None) => (),
                         Err(message) => studio.error.set(Some(message)),
                     }

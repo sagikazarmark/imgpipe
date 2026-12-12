@@ -28,6 +28,9 @@ fn App() -> Element {
     };
     let mut dark = use_signal(|| false);
     let mut importing = use_signal(|| false);
+    let mut positioning = use_signal(|| None::<usize>);
+    let expanded = use_signal(|| false);
+    browser::use_preview_keys(expanded);
     let mut incoming = use_signal(|| None::<(String, Editor)>);
     let invalid = use_memo(move || studio.editor.read().invalid());
     let focus = browser::use_focus();
@@ -39,6 +42,7 @@ fn App() -> Element {
     rsx! {
         div { class: "studio min-h-dvh", "data-theme": if dark() { "dark" } else { "light" },
             header { class: "border-b border-(--stroke) bg-(--surface)",
+                inert: expanded().then_some(""),
                 div { class: "shell flex items-center justify-between",
                     h1 { class: "flex items-center gap-2.5",
                         img { class: "w-9", src: "/logo.svg", alt: "" }
@@ -92,7 +96,7 @@ fn App() -> Element {
                             onclick: move |_| {
                                 if let Err(e) = studio.editor.read().export() { studio.error.set(Some(e)); }
                             },
-                            title: if invalid() { "Correct the resize dimensions before exporting" } else { "Save enabled steps as a JSON pipeline" },
+                            title: if invalid() { "Correct the dimensions before exporting" } else { "Save enabled steps as a JSON pipeline" },
                             icon::FileDown { size: 17 }
                             span { "Export" }
                             span { class: "hidden sm:inline", " JSON" }
@@ -112,10 +116,11 @@ fn App() -> Element {
                 }
             }
             main { class: "shell grid gap-6",
-                editor::Sidebar { studio }
-                Canvas { studio }
+                editor::Sidebar { studio, importing: importing(), positioning, inert: expanded() }
+                Canvas { studio, expanded }
             }
             footer { class: "shell flex items-center justify-between",
+                inert: expanded().then_some(""),
                 span { class: "flex items-center gap-2",
                     icon::ShieldCheck { size: 16 }
                     "Images are processed locally in your browser."
@@ -153,6 +158,7 @@ fn App() -> Element {
                             class: "btn discard",
                             onclick: move |_| {
                                 if let Some((_, editor)) = incoming.write().take() {
+                                    positioning.set(None);
                                     studio.editor.write().replace(editor);
                                     studio.changed(0);
                                     focus.call(".undo".into());
@@ -163,24 +169,12 @@ fn App() -> Element {
                     }
                 }
             }
-            if let Some(message) = studio.error.read().as_ref() {
-                div { class: "notice", role: "alert",
-                    "{message}"
-                    button {
-                        class: "tool",
-                        title: "Dismiss error",
-                        onclick: move |_| studio.error.set(None),
-                        icon::X { size: 17 }
-                    }
-                }
-            }
         }
     }
 }
 
 #[component]
-fn Canvas(studio: Studio) -> Element {
-    let mut expanded = use_signal(|| false);
+fn Canvas(mut studio: Studio, mut expanded: Signal<bool>) -> Element {
     let mut dropping = use_signal(|| None);
     let preview = studio.preview.read();
     let busy = preview.busy;
@@ -188,6 +182,9 @@ fn Canvas(studio: Studio) -> Element {
         section {
             class: "panel preview relative",
             class: if expanded() && preview.source.is_some() { "expanded" },
+            role: expanded().then_some("dialog"),
+            aria_modal: expanded().then_some("true"),
+            aria_label: "Image preview",
             "data-dropping": dropping.read().is_some().then_some(""),
             ondragenter: move |event| browser::file_drag(event, dropping),
             ondragover: move |event| browser::file_drag(event, dropping),
@@ -196,9 +193,6 @@ fn Canvas(studio: Studio) -> Element {
                 event.prevent_default();
                 dropping.set(None);
                 studio.upload(event.data_transfer().files());
-            },
-            onkeydown: move |event| {
-                if event.key() == Key::Escape { expanded.set(false); }
             },
             if let Some(source) = &preview.source {
                 ImagePreview { key: "{source.photo.url}", studio, expanded }
@@ -224,6 +218,17 @@ fn Canvas(studio: Studio) -> Element {
                     if busy { "Wait for the preview to finish" }
                     else { "Drop your image here" }
                     small { "PNG, JPEG or WebP · Up to 32 MB" }
+                }
+            }
+            if let Some(message) = studio.error.read().as_ref() {
+                div { class: "notice", role: "alert",
+                    "{message}"
+                    button {
+                        class: "tool",
+                        title: "Dismiss error",
+                        onclick: move |_| studio.error.set(None),
+                        icon::X { size: 17 }
+                    }
                 }
             }
         }
@@ -279,6 +284,7 @@ fn Upload(studio: Studio, primary: bool) -> Element {
 
 #[component]
 fn ImagePreview(mut studio: Studio, mut expanded: Signal<bool>) -> Element {
+    let focus = browser::use_focus();
     let mut zoom = use_signal(|| 100);
     let mut viewport = use_signal(|| None::<viewport::Viewport>);
     let preview = studio.preview.read();
@@ -368,7 +374,12 @@ fn ImagePreview(mut studio: Studio, mut expanded: Signal<bool>) -> Element {
                     button {
                         class: "tool",
                         title: "Toggle fullscreen preview",
-                        onclick: move |_| expanded.toggle(),
+                        id: "expand-preview",
+                        aria_pressed: expanded(),
+                        onclick: move |_| {
+                            expanded.toggle();
+                            focus.call("#expand-preview".into());
+                        },
                         if expanded() {
                             icon::Minimize { size: 16 }
                         } else {

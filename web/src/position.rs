@@ -71,17 +71,20 @@ impl Editor {
     }
 
     async fn rasterize(mut self, session: &Session, i: usize) -> Result<(), String> {
-        let (json, [x, y, w, h]) = {
+        let (request, [x, y, w, h]) = {
             let draft = self.draft.peek();
             let Step::Text(t) = &draft.step else {
                 return Ok(());
             };
             (
-                serde_json::to_string(&t.boxes[i]).unwrap(),
+                Request::Text {
+                    json: serde_json::to_string(&t.boxes[i]).unwrap(),
+                    size: draft.size.map(|v| v as u32),
+                },
                 draft.boxes[i].rect,
             )
         };
-        let layer = match session.request(Request::Text(json), |_| {}).await? {
+        let layer = match session.request(request, |_| {}).await? {
             Reply::Empty => None,
             Reply::Pixels {
                 bounds: [left, top, width, height],
@@ -219,7 +222,9 @@ impl Editor {
         if self.session.peek().is_none() {
             return;
         }
-        if event.key() == Key::Shift && !event.is_auto_repeating() {
+        if event.key() == Key::Tab && self.drag.peek().is_some() {
+            event.prevent_default();
+        } else if event.key() == Key::Shift && !event.is_auto_repeating() {
             if let Some(Drag {
                 start,
                 edge: Some(edge),
@@ -324,7 +329,11 @@ pub fn PositionEditor(
                                 tabindex: 0, role: "group",
                                 aria_label: if crop { "Crop selection" } else { "Text box {i+1}" },
                                 onmounted: move |e| async move { if i == 0 { let _ = e.set_focus(true).await; } },
-                                onfocus: move |_| draft.write().active = i,
+                                onfocus: move |_| {
+                                    if editor.drag.peek().is_none() {
+                                        draft.write().active = i;
+                                    }
+                                },
                                 onpointerdown: move |e| editor.start(i,e),
                                 onpointermove: move |e| editor.motion(e),
                                 onlostpointercapture: move |e| editor.release(e),
@@ -351,6 +360,7 @@ pub fn PositionEditor(
                 } else {
                     label { "Text box"
                         select { class: "select", id: "box-choice", value: "{state.active}",
+                            disabled: editor.drag.read().is_some(),
                             onchange: move |e| draft.write().active = e.value().parse().unwrap_or(0),
                             for i in 0..count { option { value: "{i}", "Box {i+1}" } }
                         }

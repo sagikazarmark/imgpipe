@@ -7,8 +7,8 @@ mod worker;
 
 use cache::Cache;
 use imgpipe::{
-    Ctx, DecodeOptions, EncodeOptions, Encoders, Format, Frames, Limits, MemoryBudget, Operation,
-    Pipeline, Step, decode,
+    Ctx, DecodeOptions, EncodeOptions, Encoders, Format, Frames, MemoryBudget, Operation, Pipeline,
+    Step, decode,
     overlay::{FontRegistry, RasterizedText, TextBox, TextRenderer, interpolate},
 };
 use std::rc::Rc;
@@ -34,9 +34,7 @@ impl Renderer {
     pub fn render(&mut self, pipeline: &str) -> Result<Rendered, String> {
         let pipeline =
             Rc::new(serde_json::from_str::<Pipeline>(pipeline).map_err(|e| e.to_string())?);
-        let mut limits = Limits::default();
-        limits.max_total_pixels = 32_000_000;
-        limits.max_alloc = 256 << 20;
+        let limits = protocol::image_limits();
         let (input, start, mut frames) = if let Some(hit) = self.cache.longest(&pipeline.steps) {
             if hit.count == pipeline.steps.len() {
                 return Ok(Rendered(hit.frames.clone()));
@@ -97,7 +95,7 @@ impl Renderer {
     /// font stack and interpolation as a full text step.
     pub fn text_layer(
         &mut self,
-        input: &Rendered,
+        [width, height]: [u32; 2],
         json: &str,
     ) -> Result<Option<TextLayer>, String> {
         let mut b: TextBox = serde_json::from_str(json).map_err(|e| e.to_string())?;
@@ -106,14 +104,14 @@ impl Renderer {
             &std::collections::BTreeMap::<String, String>::new(),
         );
         let fonts = load_fonts(&mut self.fonts)?;
-        let aspect = input.width() as f32 / input.height() as f32;
+        let aspect = width as f32 / height as f32;
         let layout = self
             .text
             .layout(&b, fonts, aspect)
             .map_err(|e| e.to_string())?;
         Ok(self
             .text
-            .rasterize(&b, &layout, fonts, aspect, input.height())
+            .rasterize(&b, &layout, fonts, aspect, height)
             .map(TextLayer))
     }
 

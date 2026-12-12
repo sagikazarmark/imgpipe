@@ -4,6 +4,13 @@ use js_sys::Uint8ClampedArray;
 use serde::{Deserialize, Serialize};
 use web_sys::Blob;
 
+pub fn image_limits() -> imgpipe::Limits {
+    let mut limits = imgpipe::Limits::default();
+    limits.max_total_pixels = 32_000_000;
+    limits.max_alloc = 256 << 20;
+    limits
+}
+
 #[derive(Serialize, Deserialize)]
 pub enum Request {
     Render {
@@ -12,7 +19,11 @@ pub enum Request {
         pipeline: String,
         format: String,
     },
-    Text(String),
+    // Text layout depends only on the dialog's input dimensions, not its pixels.
+    Text {
+        json: String,
+        size: [u32; 2],
+    },
 }
 
 #[derive(Serialize, Deserialize)]

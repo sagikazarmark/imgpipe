@@ -6,8 +6,7 @@ use js_sys::{Array, Uint8Array, Uint8ClampedArray};
 use wasm_bindgen::prelude::*;
 use web_sys::{Blob, BlobPropertyBag, FileReaderSync, MessagePort};
 
-/// Each worker lives for one source. Requests run synchronously on the worker,
-/// so a text layer always sees the most recent prefix frame.
+/// Each worker lives for one source. Only renders change the cached frame.
 #[derive(Default)]
 #[wasm_bindgen]
 pub struct Engine {
@@ -24,12 +23,9 @@ impl Engine {
 
     pub fn handle(&mut self, data: JsValue, port: &MessagePort) -> Result<(), JsValue> {
         match serde_wasm_bindgen::from_value(data)? {
-            Request::Text(json) => {
-                let Some((_, frame)) = &self.frame else {
-                    return Err("Missing text input".into());
-                };
-                let renderer = self.renderer.as_mut().expect("frame belongs to a renderer");
-                match renderer.text_layer(frame, &json)? {
+            Request::Text { json, size } => {
+                let renderer = self.renderer.as_mut().ok_or("Missing text input")?;
+                match renderer.text_layer(size, &json)? {
                     Some(layer) => pixels(port, layer.bounds(), &layer.pixels()),
                     None => send(port, Reply::Empty),
                 }

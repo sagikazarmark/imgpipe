@@ -4,6 +4,13 @@ use imgpipe::{Step, steps::Length};
 
 pub type Rect = [f64; 4];
 
+fn pixels(length: Length, total: f64) -> f64 {
+    match length {
+        Length::Percent(p) => (total * p as f64 / 100.).round(),
+        Length::Px(px) => px as f64,
+    }
+}
+
 pub struct Selection {
     pub rect: Rect,
     pub percent: [bool; 4],
@@ -37,10 +44,7 @@ impl Draft {
         };
         let boxes = match &step {
             Step::Crop(c) => {
-                let rect = std::array::from_fn(|i| match c.rect[i] {
-                    Length::Percent(p) => size[i % 2] * p as f64 / 100.,
-                    Length::Px(px) => px as f64,
-                });
+                let rect = std::array::from_fn(|i| pixels(c.rect[i], size[i % 2]));
                 vec![selection(
                     rect,
                     c.rect.map(|l| matches!(l, Length::Percent(_))),
@@ -95,6 +99,10 @@ impl Draft {
             match &mut self.step {
                 Step::Crop(c)
                     if b.rect[i] != v
+                        // Moving away from an edge can expose an imported
+                        // extent that was previously clipped by that edge.
+                        || (i >= 2 && b.rect[i - 2] != rect[i - 2]
+                            && pixels(c.rect[i], total).min(total - rect[i - 2]) != v)
                         || b.percent[i] != matches!(c.rect[i], Length::Percent(_)) =>
                 {
                     c.rect[i] = if b.percent[i] {
@@ -234,6 +242,22 @@ mod tests {
             1000,
             500,
         )
+    }
+
+    #[test]
+    fn moving_a_clipped_crop_saves_visible_extents_without_rounding_others() {
+        let mut d = Draft::new(
+            Step::Crop(Crop::new([Px(80), Px(0), Px(50), Percent(20.3)])),
+            100,
+            100,
+        );
+        d.field(0, 30.);
+        d.field(1, 10.);
+        assert_eq!(d.selected().rect, [30., 10., 20., 20.]);
+        let Step::Crop(c) = d.step else {
+            unreachable!()
+        };
+        assert_eq!(c.rect, [Px(30), Px(10), Px(20), Percent(20.3)]);
     }
 
     #[test]

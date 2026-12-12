@@ -1,4 +1,4 @@
-use crate::model::Row;
+use crate::model::{Row, SizeInput};
 use dioxus::prelude::*;
 use imgpipe::{Step, overlay::FontSize, steps::*};
 
@@ -32,7 +32,7 @@ fn Slider(label: &'static str, value: f32, min: f32, max: f32, change: Callback<
 pub fn Settings(
     row: Row,
     onchange: Callback<Step>,
-    onresize: Callback<(usize, String)>,
+    onsize: Callback<(usize, SizeInput)>,
 ) -> Element {
     // Keep unexposed settings and IDs from imported JSON intact.
     macro_rules! edit {
@@ -154,10 +154,10 @@ pub fn Settings(
             }
         },
         Step::Resize(p) => rsx! {
-            ResizeFields { p, id: row.id, invalid: row.invalid_sizes, onchange, onresize }
+            ResizeFields { p, id: row.id, invalid: row.invalid_sizes, onchange, onsize }
         },
         Step::Crop(p) => rsx! {
-            for (i, label) in ["Left", "Top", "Width", "Height"].into_iter().enumerate() {
+            for (i, label) in ["Left", "Top"].into_iter().enumerate() {
                 Distance {
                     label,
                     value: p.rect[i],
@@ -168,6 +168,14 @@ pub fn Settings(
                             onchange.call(Step::Crop(p.clone()));
                         }
                     },
+                }
+            }
+            for (field, label) in ["Width", "Height"].into_iter().enumerate() {
+                CropSize {
+                    label, value: p.rect[field + 2],
+                    invalid: row.invalid_sizes[field].clone(),
+                    error_id: format!("size-error-{}-{field}", row.id),
+                    change: move |input| onsize.call((field, input)),
                 }
             }
         },
@@ -188,10 +196,10 @@ pub fn Settings(
                 "Color"
                 input {
                     r#type: "color",
-                    value: "{p.color}",
+                    value: p.color.to_string()[..7].to_owned(),
                     oninput: move |e| {
-                        if let Ok(c) = e.value().parse() {
-                            p.color = c;
+                        if let Ok(c) = e.value().parse::<imgpipe::Color>() {
+                            p.color.0[..3].copy_from_slice(&c.0[..3]);
                             onchange.call(Step::Pad(p.clone()));
                         }
                     },
@@ -309,15 +317,64 @@ fn Distance(label: &'static str, value: Length, change: Callback<Length>) -> Ele
 }
 
 #[component]
+fn CropSize(
+    label: &'static str,
+    value: Length,
+    invalid: Option<SizeInput>,
+    error_id: String,
+    change: Callback<SizeInput>,
+) -> Element {
+    let bad = invalid.is_some();
+    let SizeInput { value, percent } = invalid.unwrap_or_else(|| match value {
+        Length::Px(px) => SizeInput::pixels(px.to_string()),
+        Length::Percent(n) => SizeInput {
+            value: n.to_string(),
+            percent: true,
+        },
+    });
+    rsx! {
+        label {
+            "{label}"
+            div { class: "flex gap-1",
+                input {
+                    class: "input", r#type: "number", required: true,
+                    min: if percent { "0" } else { "1" },
+                    max: if percent { 100 } else { u32::MAX },
+                    step: if percent { "any" } else { "1" },
+                    value: "{value}", aria_label: label,
+                    aria_invalid: bad, aria_describedby: bad.then(|| error_id.clone()),
+                    oninput: move |e| change.call(SizeInput { value: e.value(), percent }),
+                }
+                select {
+                    class: "select unit", aria_label: "{label} unit",
+                    value: if percent { "%" } else { "px" },
+                    onchange: move |e| change.call(SizeInput { value: value.clone(), percent: e.value() == "%" }),
+                    option { selected: !percent, "px" }
+                    option { selected: percent, "%" }
+                }
+            }
+            if bad {
+                span { id: "{error_id}", class: "field-error w-full", role: "alert",
+                    if percent { "{label} must be above 0% and at most 100%." }
+                    else { "Enter {label} in whole pixels, at least 1 px." }
+                }
+            }
+        }
+    }
+}
+
+#[component]
 fn ResizeFields(
     p: Resize,
     id: usize,
-    invalid: [Option<String>; 3],
+    invalid: [Option<SizeInput>; 3],
     onchange: Callback<Step>,
-    onresize: Callback<(usize, String)>,
+    onsize: Callback<(usize, SizeInput)>,
 ) -> Element {
     let mode = match (p.width, p.height) {
         (Some(_), Some(_)) => "Box",
+        (Some(_), _) if p.max_long_side.is_some() => "Width + cap",
+        (_, Some(_)) if p.max_long_side.is_some() => "Height + cap",
         (Some(_), _) => "Width",
         (_, Some(_)) => "Height",
         _ => "Long side",
@@ -332,18 +389,19 @@ fn ResizeFields(
                     let mut p = p.clone();
                     move |e| {
                         let mode = e.value();
-                        p.width = matches!(mode.as_str(), "Box" | "Width")
+                        p.width = matches!(mode.as_str(), "Box" | "Width" | "Width + cap")
                             .then_some(p.width.unwrap_or(1024));
-                        p.height = matches!(mode.as_str(), "Box" | "Height")
+                        p.height = matches!(mode.as_str(), "Box" | "Height" | "Height + cap")
                             .then_some(p.height.unwrap_or(768));
-                        p.max_long_side = (mode == "Long side").then_some(1280);
+                        p.max_long_side = matches!(mode.as_str(), "Long side" | "Width + cap" | "Height + cap")
+                            .then_some(p.max_long_side.unwrap_or(1280));
                         if mode != "Box" {
                             p.fit = Fit::Contain;
                         }
                         onchange.call(Step::Resize(p.clone()));
                     }
                 },
-                for v in ["Long side", "Box", "Width", "Height"] {
+                for v in ["Long side", "Box", "Width", "Height", "Width + cap", "Height + cap"] {
                     option { selected: mode == v, "{v}" }
                 }
             }
@@ -351,7 +409,7 @@ fn ResizeFields(
         for (field, (label, value)) in [("Width", p.width), ("Height", p.height), ("Long side", p.max_long_side)].into_iter().enumerate() {
             if let Some(v) = value {
                 label {
-                    "{label}"
+                    if field == 2 && mode != "Long side" { "Long side cap" } else { "{label}" }
                     input {
                         class: "input",
                         r#type: "number",
@@ -359,17 +417,17 @@ fn ResizeFields(
                         min: 1,
                         step: 1,
                         max: u32::MAX,
-                        value: invalid[field].clone().unwrap_or_else(|| v.to_string()),
+                        value: invalid[field].as_ref().map(|input| input.value.clone()).unwrap_or_else(|| v.to_string()),
                         aria_label: label,
                         aria_invalid: invalid[field].is_some(),
                         aria_describedby: invalid[field].as_ref().map(|_| format!("size-error-{id}-{field}")),
-                        oninput: move |e| onresize.call((field, e.value())),
+                        oninput: move |e| onsize.call((field, SizeInput::pixels(e.value()))),
                     }
                     if let Some(input) = &invalid[field] {
                         span { id: "size-error-{id}-{field}", class: "field-error w-full", role: "alert",
-                            if input.parse::<f64>().is_ok_and(|v| v > u32::MAX as f64) {
+                            if input.value.parse::<f64>().is_ok_and(|v| v > u32::MAX as f64) {
                                 "{label} must be at most {u32::MAX} px."
-                            } else if input.parse::<f64>().is_ok_and(|v| v >= 1.) {
+                            } else if input.value.parse::<f64>().is_ok_and(|v| v >= 1.) {
                                 "Enter {label} in whole pixels."
                             } else {
                                 "{label} must be at least 1 px."

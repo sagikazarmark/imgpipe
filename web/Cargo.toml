@@ -36,7 +36,7 @@ wasm-bindgen-futures = "0.4"
 web-sys = { workspace = true, features = [
     "CanvasRenderingContext2d", "DataTransfer", "Document", "DomRect", "DragEvent",
     "Element", "File", "HtmlAnchorElement", "HtmlCanvasElement", "HtmlDialogElement",
-    "HtmlInputElement", "ImageBitmap", "ImageData", "MessageChannel", "MessageEvent",
+    "HtmlInputElement", "ImageBitmap", "ImageData", "KeyboardEvent", "MessageChannel", "MessageEvent", "NodeList",
     "PointerEvent", "Response", "ScrollIntoViewOptions", "ScrollLogicalPosition",
     "Url", "Window", "Worker", "WorkerOptions", "WorkerType",
 ] }
