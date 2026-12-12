@@ -49,6 +49,30 @@ type Mixed = ExtendedStep<Mark>;
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 #[cfg_attr(not(target_arch = "wasm32"), test)]
+fn large_seeds_survive_version_last() {
+    #[derive(Debug, Deserialize, PartialEq)]
+    struct Seeded {
+        seed: u128,
+    }
+
+    let steps = r#"[{"seed":18446744073709551617}]"#;
+    let direct: Pipeline<Seeded> =
+        serde_json::from_str(&format!(r#"{{"version":1,"steps":{steps}}}"#)).unwrap();
+    assert_eq!(direct.steps[0].seed, (1 << 64) + 1);
+    let buffered: Pipeline<Seeded> =
+        serde_json::from_str(&format!(r#"{{"steps":{steps},"version":1}}"#)).unwrap();
+    assert_eq!(buffered, direct);
+
+    let json = format!(
+        r#"{{"steps":{steps},"outputs":[{{"name":"a.png","format":"png","tail":{steps}}}],"version":1}}"#
+    );
+    let file: PipelineFile<Seeded> = serde_json::from_str(&json).unwrap();
+    assert_eq!(file.pipeline, direct);
+    assert_eq!(file.outputs[0].tail, direct);
+}
+
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
 fn mixed_pipeline_round_trips_and_runs_in_order() {
     let json = r#"{
         "steps":[{"op":"rotate","degrees":90,"id":"turn"},{"op":"app.mark","x":1}],

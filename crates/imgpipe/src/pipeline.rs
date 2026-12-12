@@ -5,8 +5,9 @@ use crate::error::{Diagnostic, Error, Result};
 use crate::frame::{FrameInfo, Frames};
 use crate::overlay::Vars;
 use crate::steps::{Operation, Step};
-use serde::de::{self, DeserializeOwned, MapAccess, Visitor};
+use serde::de::{self, DeserializeOwned, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
+use serde_json::value::RawValue;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -62,7 +63,47 @@ pub(crate) struct VersionedFields {
 /// A field value from [`VersionedFields::value`].
 pub(crate) enum FieldValue<T> {
     Parsed(T),
-    Buffered(serde_json::Value),
+    Buffered(BufferedField),
+}
+
+/// A JSON number may need the target type (e.g. `u128`) to parse losslessly.
+/// Retain the source text for JSON and use the usual value buffer for TOML.
+pub(crate) enum BufferedField {
+    Json(Box<RawValue>),
+    Value(serde_json::Value),
+}
+
+impl<'de> Deserialize<'de> for BufferedField {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        struct BufferVisitor;
+        impl<'de> Visitor<'de> for BufferVisitor {
+            type Value = BufferedField;
+
+            fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+                f.write_str("a list of steps or outputs")
+            }
+
+            fn visit_map<A: MapAccess<'de>>(self, map: A) -> Result<Self::Value, A::Error> {
+                Box::<RawValue>::deserialize(de::value::MapAccessDeserializer::new(map))
+                    .map(BufferedField::Json)
+            }
+
+            fn visit_newtype_struct<D: Deserializer<'de>>(
+                self,
+                d: D,
+            ) -> Result<Self::Value, D::Error> {
+                serde_json::Value::deserialize(d).map(BufferedField::Value)
+            }
+
+            fn visit_seq<A: SeqAccess<'de>>(self, seq: A) -> Result<Self::Value, A::Error> {
+                self.visit_newtype_struct(de::value::SeqAccessDeserializer::new(seq))
+            }
+        }
+
+        // Request the same newtype as serde_json's RawValue. JSON supplies its
+        // raw map; other formats such as TOML just unwrap an ordinary newtype.
+        d.deserialize_newtype_struct("$serde_json::private::RawValue", BufferVisitor)
+    }
 }
 
 impl VersionedFields {
@@ -115,7 +156,10 @@ impl<T: DeserializeOwned> FieldValue<T> {
     pub(crate) fn get<E: de::Error>(self) -> std::result::Result<T, E> {
         match self {
             FieldValue::Parsed(v) => Ok(v),
-            FieldValue::Buffered(v) => T::deserialize(v).map_err(E::custom),
+            FieldValue::Buffered(BufferedField::Json(raw)) => {
+                serde_json::from_str(raw.get()).map_err(E::custom)
+            }
+            FieldValue::Buffered(BufferedField::Value(v)) => T::deserialize(v).map_err(E::custom),
         }
     }
 }
