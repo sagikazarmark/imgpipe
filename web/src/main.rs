@@ -27,6 +27,14 @@ fn App() -> Element {
         error: use_signal(|| None),
     };
     let mut dark = use_signal(|| false);
+    let mut importing = use_signal(|| false);
+    let mut incoming = use_signal(|| None::<(String, Editor)>);
+    let invalid = use_memo(move || studio.editor.read().invalid());
+    let focus = browser::use_focus();
+    let mut cancel_import = move || {
+        incoming.set(None);
+        focus.call("#import-json".into());
+    };
 
     rsx! {
         div { class: "studio min-h-dvh", "data-theme": if dark() { "dark" } else { "light" },
@@ -42,34 +50,49 @@ fn App() -> Element {
                             span { "Import" }
                             span { class: "hidden sm:inline", " JSON" }
                             input {
+                                id: "import-json",
                                 r#type: "file",
+                                disabled: importing(),
                                 accept: ".json,application/json",
                                 aria_label: "Import JSON",
                                 onclick: browser::reset_file,
                                 onchange: move |event| async move {
                                     let Some(file) = event.files().into_iter().next() else { return };
+                                    if importing() || incoming.peek().is_some() { return; }
+                                    importing.set(true);
                                     let result = if file.size() > 1 << 20 {
-                                        Err("Pipeline files must be under 1 MB.".to_string())
+                                        Err("Choose a pipeline file up to 1 MB.".to_string())
                                     } else {
                                         file.read_string()
                                             .await
-                                            .map_err(|e| e.to_string())
+                                            .map_err(|_| "Could not read the pipeline. Choose a readable JSON file.".to_string())
                                             .and_then(|s| Editor::import(&s))
                                     };
+                                    importing.set(false);
                                     match result {
-                                        Ok(editor) => {
-                                            studio.edit(|current| *current = editor);
+                                        Ok(editor) if studio.editor.peek().has_draft() => {
+                                            studio.error.set(None);
+                                            incoming.set(Some((file.name(), editor)));
                                         }
-                                        Err(e) => studio.error.set(Some(e)),
+                                        Ok(editor) => {
+                                            studio.editor.write().replace(editor);
+                                            studio.changed(0);
+                                            focus.call("#import-json".into());
+                                        }
+                                        Err(e) => {
+                                            studio.error.set(Some(e));
+                                            focus.call("#import-json".into());
+                                        }
                                     }
                                 },
                             }
                         }
                         Button {
+                            disabled: invalid(),
                             onclick: move |_| {
                                 if let Err(e) = studio.editor.read().export() { studio.error.set(Some(e)); }
                             },
-                            title: "Save enabled steps as a JSON pipeline",
+                            title: if invalid() { "Correct the resize dimensions before exporting" } else { "Save enabled steps as a JSON pipeline" },
                             icon::FileDown { size: 17 }
                             span { "Export" }
                             span { class: "hidden sm:inline", " JSON" }
@@ -104,6 +127,40 @@ fn App() -> Element {
                     class: "flex items-center gap-1.5 hover:text-(--accent)",
                     "GitHub"
                     icon::ArrowUpRight { size: 15 }
+                }
+            }
+            if let Some((name, editor)) = incoming.read().as_ref() {
+                dialog {
+                    class: "chooser",
+                    aria_labelledby: "replace-title",
+                    aria_describedby: "replace-detail",
+                    onmounted: browser::show_modal,
+                    oncancel: move |_| cancel_import(),
+                    h2 { id: "replace-title", "Replace pipeline?" }
+                    p { id: "replace-detail", class: "mt-2 mb-5 text-(--secondary) wrap-anywhere",
+                        bdi { class: "font-semibold", "{name}" }
+                        " contains {editor.rows.len()} "
+                        if editor.rows.len() == 1 { "step" } else { "steps" }
+                        if studio.editor.read().has_outputs() {
+                            ". Importing it will replace your current steps and output variants."
+                        } else {
+                            ". Importing it will replace your current steps."
+                        }
+                    }
+                    div { class: "flex flex-wrap justify-end gap-2",
+                        button { class: "btn", onclick: move |_| cancel_import(), "Cancel" }
+                        button {
+                            class: "btn discard",
+                            onclick: move |_| {
+                                if let Some((_, editor)) = incoming.write().take() {
+                                    studio.editor.write().replace(editor);
+                                    studio.changed(0);
+                                    focus.call(".undo".into());
+                                }
+                            },
+                            "Replace pipeline"
+                        }
+                    }
                 }
             }
             if let Some(message) = studio.error.read().as_ref() {

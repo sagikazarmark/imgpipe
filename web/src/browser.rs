@@ -22,6 +22,26 @@ pub fn show_modal(event: MountedEvent) {
     let _ = dialog.show_modal();
 }
 
+// Reordering can detach even a keyed node. Wait for the DOM commit (including
+// removal of any modal) before restoring keyboard focus.
+pub fn use_focus() -> Callback<String> {
+    let mut target = use_signal(|| None::<String>);
+    use_effect(move || {
+        if let Some(selector) = target.read().as_deref()
+            && let Some(element) = web_sys::window()
+                .and_then(|window| window.document())
+                .and_then(|document| document.query_selector(selector).ok().flatten())
+                .and_then(|el| el.dyn_into::<web_sys::HtmlElement>().ok())
+        {
+            let _ = element.focus();
+            // A moved grip may already have focus, in which case focus()
+            // won't bring it back into the scrollable part of the sidebar.
+            scroll_nearest(&element);
+        }
+    });
+    use_callback(move |selector| target.set(Some(selector)))
+}
+
 pub fn reset_file(event: MouseEvent) {
     if let Some(input) = event
         .as_web_event()
@@ -33,11 +53,13 @@ pub fn reset_file(event: MouseEvent) {
 }
 
 pub fn reveal_step(event: MountedEvent) {
+    scroll_nearest(&event.as_web_event());
+}
+
+fn scroll_nearest(element: &web_sys::Element) {
     let options = web_sys::ScrollIntoViewOptions::new();
     options.set_block(web_sys::ScrollLogicalPosition::Nearest);
-    event
-        .as_web_event()
-        .scroll_into_view_with_scroll_into_view_options(&options);
+    element.scroll_into_view_with_scroll_into_view_options(&options);
 }
 
 pub fn file_drag(event: DragEvent, mut dropping: Signal<Option<Timeout>>) {

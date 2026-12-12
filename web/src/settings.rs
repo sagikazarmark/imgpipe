@@ -1,3 +1,4 @@
+use crate::model::Row;
 use dioxus::prelude::*;
 use imgpipe::{Step, overlay::FontSize, steps::*};
 
@@ -28,7 +29,11 @@ fn Slider(label: &'static str, value: f32, min: f32, max: f32, change: Callback<
 }
 
 #[component]
-pub fn Settings(step: Step, onchange: Callback<Step>) -> Element {
+pub fn Settings(
+    row: Row,
+    onchange: Callback<Step>,
+    onresize: Callback<(usize, String)>,
+) -> Element {
     // Keep unexposed settings and IDs from imported JSON intact.
     macro_rules! edit {
         ($kind:ident, $p:ident, $field:ident) => {{
@@ -39,7 +44,7 @@ pub fn Settings(step: Step, onchange: Callback<Step>) -> Element {
             }
         }};
     }
-    let fields = match step {
+    let fields = match row.step {
         Step::Adjust(p) => rsx! {
             Slider {
                 label: "Brightness",
@@ -149,7 +154,7 @@ pub fn Settings(step: Step, onchange: Callback<Step>) -> Element {
             }
         },
         Step::Resize(p) => rsx! {
-            ResizeFields { p, onchange }
+            ResizeFields { p, id: row.id, invalid: row.invalid_sizes, onchange, onresize }
         },
         Step::Crop(p) => rsx! {
             for (i, label) in ["Left", "Top", "Width", "Height"].into_iter().enumerate() {
@@ -304,7 +309,13 @@ fn Distance(label: &'static str, value: Length, change: Callback<Length>) -> Ele
 }
 
 #[component]
-fn ResizeFields(p: Resize, onchange: Callback<Step>) -> Element {
+fn ResizeFields(
+    p: Resize,
+    id: usize,
+    invalid: [Option<String>; 3],
+    onchange: Callback<Step>,
+    onresize: Callback<(usize, String)>,
+) -> Element {
     let mode = match (p.width, p.height) {
         (Some(_), Some(_)) => "Box",
         (Some(_), _) => "Width",
@@ -326,6 +337,9 @@ fn ResizeFields(p: Resize, onchange: Callback<Step>) -> Element {
                         p.height = matches!(mode.as_str(), "Box" | "Height")
                             .then_some(p.height.unwrap_or(768));
                         p.max_long_side = (mode == "Long side").then_some(1280);
+                        if mode != "Box" {
+                            p.fit = Fit::Contain;
+                        }
                         onchange.call(Step::Resize(p.clone()));
                     }
                 },
@@ -334,22 +348,34 @@ fn ResizeFields(p: Resize, onchange: Callback<Step>) -> Element {
                 }
             }
         }
-        for (label, value) in [("Width", p.width), ("Height", p.height), ("Long side", p.max_long_side)] {
+        for (field, (label, value)) in [("Width", p.width), ("Height", p.height), ("Long side", p.max_long_side)].into_iter().enumerate() {
             if let Some(v) = value {
-                Number {
-                    label,
-                    value: v,
-                    change: {
-                        let mut p = p.clone();
-                        move |v| {
-                            match label {
-                                "Width" => p.width = Some(v),
-                                "Height" => p.height = Some(v),
-                                _ => p.max_long_side = Some(v),
+                label {
+                    "{label}"
+                    input {
+                        class: "input",
+                        r#type: "number",
+                        required: true,
+                        min: 1,
+                        step: 1,
+                        max: u32::MAX,
+                        value: invalid[field].clone().unwrap_or_else(|| v.to_string()),
+                        aria_label: label,
+                        aria_invalid: invalid[field].is_some(),
+                        aria_describedby: invalid[field].as_ref().map(|_| format!("size-error-{id}-{field}")),
+                        oninput: move |e| onresize.call((field, e.value())),
+                    }
+                    if let Some(input) = &invalid[field] {
+                        span { id: "size-error-{id}-{field}", class: "field-error w-full", role: "alert",
+                            if input.parse::<f64>().is_ok_and(|v| v > u32::MAX as f64) {
+                                "{label} must be at most {u32::MAX} px."
+                            } else if input.parse::<f64>().is_ok_and(|v| v >= 1.) {
+                                "Enter {label} in whole pixels."
+                            } else {
+                                "{label} must be at least 1 px."
                             }
-                            onchange.call(Step::Resize(p.clone()));
                         }
-                    },
+                    }
                 }
             }
         }

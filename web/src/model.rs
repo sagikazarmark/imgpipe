@@ -3,36 +3,101 @@ use dioxus::dioxus_core::{Task, spawn_forever};
 use dioxus::html::FileData;
 use dioxus::prelude::*;
 use gloo_timers::future::TimeoutFuture;
-use imgpipe::{Pipeline, Step, config::PipelineFile};
-use std::rc::Rc;
+use imgpipe::{Pipeline, Step, config::PipelineFile, steps::Fit};
+use std::{
+    rc::Rc,
+    sync::atomic::{AtomicUsize, Ordering},
+};
 
 #[derive(Clone, PartialEq)]
 pub struct Row {
+    // Independent of the optional (and not necessarily unique) JSON step ID.
+    pub id: usize,
     pub step: Step,
     pub enabled: bool,
     pub expanded: bool,
+    pub invalid_sizes: [Option<String>; 3],
 }
 
 impl Row {
     pub fn new(step: Step) -> Self {
+        static NEXT_ID: AtomicUsize = AtomicUsize::new(0);
         Self {
+            id: NEXT_ID.fetch_add(1, Ordering::Relaxed),
             step,
             enabled: true,
             expanded: true,
+            invalid_sizes: Default::default(),
         }
     }
+
+    pub fn invalid(&self) -> bool {
+        self.invalid_sizes.iter().any(Option::is_some)
+    }
+
+    // Keep incomplete input in the editor, never in the worker's pipeline.
+    pub fn resize(&mut self, field: usize, input: String) {
+        let Step::Resize(p) = &mut self.step else {
+            return;
+        };
+        let size = [&mut p.width, &mut p.height, &mut p.max_long_side][field].as_mut();
+        let Some(size) = size else { return };
+        if let Ok(value @ 1..) = input.parse::<u32>() {
+            *size = value;
+            self.invalid_sizes[field] = None;
+        } else {
+            self.invalid_sizes[field] = Some(input);
+        }
+    }
+}
+
+enum Undo {
+    Clear(Editor),
+    Replace(Editor),
+    Remove(usize, Row),
 }
 
 #[derive(Default)]
 pub struct Editor {
     pub rows: Vec<Row>,
     file: PipelineFile,
+    history: Vec<Undo>,
 }
 
 impl Editor {
     pub fn import(text: &str) -> Result<Self, String> {
         let mut file: PipelineFile =
             serde_json::from_str(text).map_err(|e| format!("Invalid pipeline: {e}"))?;
+        for (index, step) in file.pipeline.steps.iter().enumerate() {
+            if let Step::Resize(p) = step {
+                let number = index + 1;
+                for (field, size) in [
+                    ("Width", p.width),
+                    ("Height", p.height),
+                    ("Long side", p.max_long_side),
+                ] {
+                    if size == Some(0) {
+                        return Err(format!("Step {number}: {field} must be at least 1 px."));
+                    }
+                }
+                let both = p.width.is_some() && p.height.is_some();
+                if p.width.or(p.height).or(p.max_long_side).is_none() {
+                    return Err(format!(
+                        "Step {number}: Set a width, height or long side for Resize."
+                    ));
+                }
+                if both && p.max_long_side.is_some() {
+                    return Err(format!(
+                        "Step {number}: Use a resize box or a long side, not both."
+                    ));
+                }
+                if !both && p.fit != Fit::Contain {
+                    return Err(format!(
+                        "Step {number}: Set both width and height for this fit mode."
+                    ));
+                }
+            }
+        }
         let rows = file
             .pipeline
             .steps
@@ -42,7 +107,71 @@ impl Editor {
                 ..Row::new(step)
             })
             .collect();
-        Ok(Self { rows, file })
+        Ok(Self {
+            rows,
+            file,
+            history: Vec::new(),
+        })
+    }
+
+    pub fn has_draft(&self) -> bool {
+        !self.rows.is_empty() || self.has_outputs()
+    }
+
+    pub fn invalid(&self) -> bool {
+        self.rows.iter().any(|row| row.enabled && row.invalid())
+    }
+
+    fn remember(&mut self, undo: Undo) {
+        // Bound memory even across repeated imports of large files.
+        if self.history.len() == 10 {
+            self.history.remove(0);
+        }
+        self.history.push(undo);
+    }
+
+    pub fn clear(&mut self) {
+        let previous = self.swap_draft(Self::default());
+        self.remember(Undo::Clear(previous));
+    }
+
+    pub fn replace(&mut self, incoming: Self) {
+        let previous = self.swap_draft(incoming);
+        if previous.has_draft() || !self.history.is_empty() {
+            self.remember(Undo::Replace(previous));
+        }
+    }
+
+    fn swap_draft(&mut self, mut incoming: Self) -> Self {
+        incoming.history = std::mem::take(&mut self.history);
+        std::mem::replace(self, incoming)
+    }
+
+    pub fn remove(&mut self, index: usize) {
+        let row = self.rows.remove(index);
+        self.remember(Undo::Remove(index, row));
+    }
+
+    pub fn undo_label(&self) -> Option<&'static str> {
+        Some(match self.history.last()? {
+            Undo::Clear(_) => "Undo clear",
+            Undo::Replace(_) => "Undo replacement",
+            Undo::Remove(..) => "Undo removal",
+        })
+    }
+
+    pub fn undo(&mut self) -> Option<usize> {
+        match self.history.pop()? {
+            Undo::Clear(previous) | Undo::Replace(previous) => {
+                self.swap_draft(previous);
+                self.rows.first().map(|row| row.id)
+            }
+            Undo::Remove(index, row) => {
+                let id = row.id;
+                self.rows.insert(index, row);
+                Some(id)
+            }
+        }
     }
 
     pub fn pipeline(&self) -> Pipeline {
@@ -56,11 +185,13 @@ impl Editor {
     }
 
     pub fn matches(&self, pipeline: &Pipeline) -> bool {
-        self.rows
-            .iter()
-            .filter(|row| row.enabled)
-            .map(|row| &row.step)
-            .eq(&pipeline.steps)
+        !self.invalid()
+            && self
+                .rows
+                .iter()
+                .filter(|row| row.enabled)
+                .map(|row| &row.step)
+                .eq(&pipeline.steps)
     }
 
     pub fn export(&self) -> Result<(), String> {
@@ -253,15 +384,42 @@ impl Studio {
     }
 
     pub fn edit(mut self, edit: impl FnOnce(&mut Editor)) {
-        edit(&mut self.editor.write());
+        // Undo must never overwrite edits made after the destructive action.
+        let mut editor = self.editor.write();
+        editor.history.clear();
+        edit(&mut editor);
+        drop(editor);
         self.changed(0);
+    }
+
+    pub fn resize(mut self, index: usize, field: usize, input: String) {
+        let mut editor = self.editor.write();
+        editor.history.clear();
+        let row = &mut editor.rows[index];
+        row.resize(field, input);
+        if row.enabled {
+            drop(editor);
+            self.changed(300);
+        }
     }
 
     pub fn setting(mut self, index: usize, step: Step) {
         let mut editor = self.editor.write();
-        let row = &mut editor.rows[index];
-        if row.step == step {
+        if editor.rows[index].step == step {
             return;
+        }
+        editor.history.clear();
+        let row = &mut editor.rows[index];
+        if let Step::Resize(p) = &step {
+            for (draft, size) in
+                row.invalid_sizes
+                    .iter_mut()
+                    .zip([p.width, p.height, p.max_long_side])
+            {
+                if size.is_none() {
+                    *draft = None;
+                }
+            }
         }
         let delay = match (&row.step, &step) {
             (_, Step::Adjust(_)) => 150,
@@ -289,6 +447,7 @@ impl Studio {
         self.preview.write().queued = false;
         if self.preview.peek().source.is_none()
             || !self.preview.peek().auto
+            || self.editor.peek().invalid()
             || self.preview.peek().current(&self.editor.peek())
         {
             return;
@@ -306,7 +465,7 @@ impl Studio {
     }
 
     pub fn render(mut self) {
-        if self.preview.peek().current(&self.editor.peek()) {
+        if self.editor.peek().invalid() || self.preview.peek().current(&self.editor.peek()) {
             return;
         }
         if self.preview.peek().busy || self.preview.peek().confirmation.is_some() {
@@ -436,5 +595,75 @@ impl Studio {
         preview.rendered = None;
         drop(preview);
         self.changed(0);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn consecutive_destructive_actions_restore_the_entire_draft() {
+        let mut editor = Editor::import(
+            r#"{"version":1,"steps":[
+                {"op":"resize","width":500,"id":"a"},
+                {"op":"resize","width":800,"id":"a"},
+                {"op":"rotate","degrees":90}],
+                "outputs":[{"name":"thumb.png","format":"png",
+                    "tail":[{"op":"resize","max_long_side":32}]}]}"#,
+        )
+        .unwrap();
+        editor.rows[1].enabled = false;
+        editor.rows[1].expanded = true;
+        let rows = editor.rows.clone();
+        let file = editor.file.clone();
+        assert_ne!(rows[0].id, rows[1].id);
+        editor.remove(1);
+        editor.replace(Editor::import(r#"{"version":1,"steps":[{"op":"trim"}]}"#).unwrap());
+        editor.clear();
+        assert!(!editor.has_draft());
+        editor.undo();
+        assert_eq!(editor.rows[0].step.op(), "trim");
+        editor.undo();
+        assert_eq!(editor.file, file);
+        assert_eq!(editor.undo(), Some(rows[1].id));
+        assert!(editor.rows == rows);
+        assert_eq!(editor.pipeline().steps.len(), 2);
+        editor.clear();
+        editor.undo();
+        assert_eq!(editor.file, file);
+        assert!(editor.rows == rows);
+    }
+
+    #[test]
+    fn outputs_alone_are_a_draft() {
+        let mut editor =
+            Editor::import(r#"{"version":1,"outputs":[{"name":"image.png","format":"png"}]}"#)
+                .unwrap();
+        assert!(editor.has_draft());
+        editor.replace(Editor::default());
+        editor.undo();
+        assert!(editor.has_outputs());
+    }
+
+    #[test]
+    fn invalid_sizes_block_stale_results_until_corrected_or_disabled() {
+        for (index, field) in ["width", "height", "max_long_side"].into_iter().enumerate() {
+            let json =
+                |value| format!(r#"{{"version":1,"steps":[{{"op":"resize","{field}":{value}}}]}}"#);
+            assert!(Editor::import(&json(0)).is_err());
+            let mut editor = Editor::import(&json(50)).unwrap();
+            let rendered = editor.pipeline();
+            for input in ["", "0", "-1", "1.5", "4294967296"] {
+                editor.rows[0].resize(index, input.into());
+                assert!(!editor.matches(&rendered));
+                assert_eq!(editor.pipeline(), rendered);
+            }
+            editor.rows[0].enabled = false;
+            assert!(editor.matches(&Pipeline::default()));
+            editor.rows[0].enabled = true;
+            editor.rows[0].resize(index, "1".into());
+            assert!(editor.matches(&Editor::import(&json(1)).unwrap().pipeline()));
+        }
     }
 }

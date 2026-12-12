@@ -100,6 +100,12 @@ footer a { font-weight: 550; }
 .clear, .remove { color: var(--muted); }
 .clear { font-size: 13px; font-weight: 500; }
 .clear:hover, .remove:hover { color: #da4f5c; }
+.undo {
+    margin: -8px var(--panel-pad) 12px; padding: 7px 12px; justify-content: center;
+    border-radius: 9px; background: var(--tint); color: var(--ink); font-size: 13px; font-weight: 600;
+}
+.undo svg { color: var(--accent); }
+.undo:hover { text-decoration: underline; text-underline-offset: 3px; }
 .steps { --step-gap: 13px; padding-inline: var(--panel-pad); gap: var(--step-gap); scrollbar-width: thin; }
 .step-card { border: 1px solid var(--stroke); box-shadow: var(--shadow); border-radius: 11px; }
 .reordering .step-card { position: relative; }
@@ -121,7 +127,7 @@ footer a { font-weight: 550; }
 .tile.resize, .tile.flip, .tile.trim { color: #3771d9; background: #e8f1ff; }
 .tile.adjust, .tile.text, .tile.crop { color: #8150d6; background: #f1eaff; }
 .tile.sharpen, .tile.pad, .tile.rotate { color: #dd811e; background: #fff1df; }
-.grip { color: #a7b0be; padding-right: 7px; cursor: grab; }
+.grip { color: #a7b0be; padding-right: 7px; cursor: grab; scroll-margin-block: 10px; }
 .muted :is(.settings,.step-name) { opacity: .55; }
 .toggle { width: 32px; height: 18px; padding: 2px; margin-right: 4px; background: var(--track); border: none; color: white; box-shadow: none; }
 .toggle:checked { background: var(--green); color: white; }
@@ -132,6 +138,10 @@ footer a { font-weight: 550; }
 .settings label + label { margin-top: 14px; }
 .settings .select, .settings .input { height: 33px; width: 128px; padding-left: 9px; font-size: 13px; }
 .settings .unit { width: 61px; }
+.step-card { --error: #b12f37; }
+[data-theme=dark] .step-card { --error: #ff9ca6; }
+.settings .input[aria-invalid=true] { border-color: var(--error); }
+.field-error { color: var(--error); font-size: 12.5px; }
 .settings .slider { row-gap: 6px; }
 .slider output { background: var(--page); border: 1px solid var(--stroke); min-width: 47px; }
 .slider input {
