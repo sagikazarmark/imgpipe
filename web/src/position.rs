@@ -99,12 +99,10 @@ async fn position(studio: Studio, index: usize) -> Result<Option<Step>, String> 
                 .collect(),
         );
         let json = serde_json::to_string(&prefix).map_err(|e| e.to_string())?;
-        js.send((
-            &studio.preview.peek().source.url,
-            json,
-            &editor.rows[index].step,
-        ))
-        .map_err(|e| e.to_string())?;
+        let preview = studio.preview.peek();
+        let source = preview.source.as_ref().ok_or("Choose an image first")?;
+        js.send((&source.photo.url, json, &editor.rows[index].step))
+            .map_err(|e| e.to_string())?;
     }
     js.join().await.map_err(|e| e.to_string())?
 }

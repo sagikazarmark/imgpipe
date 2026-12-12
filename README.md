@@ -19,7 +19,8 @@ outputs.
 ## Browser editor
 
 Run `devenv up` and open the URL printed by `dx` (normally `http://127.0.0.1:8080`).
-Start with the sample, or use **Clear** and **Add step**. Drag the handles or focus one
+Drop an image onto the empty preview, choose **Upload image**, or **Try sample image**.
+The pipeline starts empty. Use **Add step** to build it. Drag the handles or focus one
 and use the arrow keys to reorder steps. **Import JSON** reads version 1 pipeline files;
 **Export JSON** saves enabled steps. For example:
 
@@ -34,6 +35,10 @@ downloads are available only for the current settings. Compare with **Original**
 download the rendered bytes as PNG, JPEG (quality 90) or lossless WebP. Changing format
 reuses the rendered pixels when available. Text steps can use the `anton` and `oswald` fonts. CLI `outputs` variants
 are preserved in exported JSON; run them with the CLI.
+
+Use **Remove image** (×) to return to the empty preview, or upload another image to
+replace it. Both keep your pipeline. If you haven’t downloaded the current result,
+the editor asks for confirmation first.
 
 At 100% the whole image fits in the preview. Zoom in with **+**, then drag or swipe
 to pan. Click the zoom percentage to fit the image again.

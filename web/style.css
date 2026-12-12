@@ -160,6 +160,9 @@ footer a:hover { color: var(--accent); }
 .run .primary { margin-top: 12px; }
 .chooser { background: var(--surface); color: var(--ink); padding: 20px; margin: auto; border: 1px solid var(--stroke); border-radius: 15px; width: min(390px,94%); }
 .chooser::backdrop { background: #0e1c3080; }
+.confirm-image p { margin: 8px 0 20px; color: var(--secondary); }
+.btn.discard { color: white; background: #bb3446; border-color: transparent; }
+.btn.discard:hover { background: #a42d3d; }
 .chooser .step-name { padding: 12px 0; border: 1px solid var(--stroke); border-radius: 8px; }
 
 /* Direct manipulation of the image going into a step. */
@@ -242,6 +245,17 @@ footer a:hover { color: var(--accent); }
 }
 
 /* Preview */
+.preview { position: relative; }
+.empty-stage { display: grid; place-items: center; }
+.empty-image {
+    width: min(390px, 100% - 32px); padding: 38px 12px; text-align: center;
+    border-radius: 16px; border: 2px dashed var(--grid); background: var(--surface);
+}
+.empty-image > svg { color: var(--accent); margin: 0 auto 15px; }
+.empty-image p { margin: 4px 0 22px; color: var(--muted); font-size: 13px; }
+.empty-image .file-button { padding: 0 24px; }
+.try-sample { display: block; margin: 14px auto 0; color: var(--accent); font-weight: 550; font-size: 13px; }
+.try-sample:hover { text-decoration: underline; }
 .source, .output { padding: 0 var(--panel-pad); min-height: 82px; }
 .source h2 { font-size: 15px; letter-spacing: -.016em; }
 .thumb { width: 48px; height: 44px; object-fit: cover; border-radius: 7px; }
@@ -275,7 +289,7 @@ footer a:hover { color: var(--accent); }
     background: color-mix(in srgb, var(--tint) 75%, transparent);
     border: 2px dashed var(--accent); border-radius: 12px;
 }
-.stage[data-dropping] .drop-message { display: grid; }
+.preview[data-dropping] .drop-message { display: grid; }
 .drop-message div { display: grid; justify-items: center; gap: 5px; background: var(--surface); padding: 18px 24px; border-radius: 12px; font-size: 16px; font-weight: 600; }
 .drop-message svg { color: var(--accent); }
 .drop-message small { font-size: 12px; color: var(--secondary); font-weight: 500; }

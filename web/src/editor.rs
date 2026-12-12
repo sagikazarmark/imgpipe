@@ -67,6 +67,7 @@ pub fn Sidebar(mut studio: Studio) -> Element {
     let mut target = use_signal(|| None::<usize>);
     let mut positioning = use_signal(|| None::<usize>);
     let preview = studio.preview.read();
+    let empty = preview.source.is_none();
     let busy = preview.busy;
     let current = preview.current(&editor.read());
     let count = editor.read().rows.len();
@@ -175,7 +176,7 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                                 div { class: "edit-position",
                                     Button {
                                         class: "w-full",
-                                        disabled: preview.pending(),
+                                        disabled: empty || preview.pending(),
                                         onclick: move |_| positioning.set(Some(i)),
                                         icon::Scan { size: 16 } "Edit on canvas"
                                     }
@@ -217,7 +218,9 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                     }
                 }
                 div { class: "preview-status flex items-center gap-1.5", role: "status",
-                    if preview.pending() {
+                    if empty {
+                        if busy { "Loading image…" } else { "Choose an image to preview the pipeline" }
+                    } else if preview.pending() {
                         Loading { class: "size-3.5" }
                         if preview.interim.is_some() { "Encoding download…" } else { "Updating preview…" }
                     } else if current {
@@ -227,7 +230,7 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                         "Preview failed"
                     } else { "Preview out of date" }
                 }
-                if !preview.auto || (!current && !preview.pending()) {
+                if !empty && (!preview.auto || (!current && !preview.pending())) {
                     Button {
                         class: "primary w-full", disabled: busy || current,
                         onclick: move |_| studio.render(),

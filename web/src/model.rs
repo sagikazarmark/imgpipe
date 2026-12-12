@@ -1,8 +1,8 @@
-use dioxus::dioxus_core::Task;
+use dioxus::dioxus_core::{Task, spawn_forever};
 use dioxus::html::FileData;
 use dioxus::prelude::*;
 use gloo_timers::future::TimeoutFuture;
-use imgpipe::{Pipeline, Step, config::PipelineFile, steps::*};
+use imgpipe::{Pipeline, Step, config::PipelineFile};
 use serde::Deserialize;
 
 #[derive(Clone, PartialEq)]
@@ -29,35 +29,6 @@ pub struct Editor {
 }
 
 impl Editor {
-    pub fn sample() -> Self {
-        let rows = vec![
-            Row {
-                expanded: false,
-                ..Row::new(Step::Resize(Resize {
-                    max_long_side: Some(1280),
-                    ..Default::default()
-                }))
-            },
-            Row::new(Step::Adjust(Adjust {
-                brightness: 1.05,
-                contrast: 1.1,
-                saturation: 1.15,
-                ..Default::default()
-            })),
-            Row {
-                expanded: false,
-                ..Row::new(Step::Sharpen(Sharpen {
-                    amount: 0.3,
-                    ..Default::default()
-                }))
-            },
-        ];
-        Self {
-            rows,
-            ..Default::default()
-        }
-    }
-
     pub fn import(text: &str) -> Result<Self, String> {
         let mut file: PipelineFile =
             serde_json::from_str(text).map_err(|e| format!("Invalid pipeline: {e}"))?;
@@ -151,8 +122,8 @@ impl Drop for Photo {
 }
 
 pub struct Preview {
-    pub name: String,
-    pub source: Photo,
+    pub source: Option<Source>,
+    pub confirmation: Option<ImageChange>,
     pub rendered: Option<Output>,
     pub interim: Option<Photo>,
     pub format: String,
@@ -163,10 +134,21 @@ pub struct Preview {
     queued: bool,
 }
 
+pub struct Source {
+    pub name: String,
+    pub photo: Photo,
+}
+
+pub enum ImageChange {
+    Remove,
+    Replace(Source),
+}
+
 pub struct Output {
     pipeline: Pipeline,
     format: String,
     pub photo: Photo,
+    pub downloaded: bool,
 }
 
 impl Preview {
@@ -190,14 +172,8 @@ impl Preview {
 impl Default for Preview {
     fn default() -> Self {
         Self {
-            name: "alpine-lake.jpg".into(),
-            source: Photo {
-                url: "/alpine-lake.jpg".into(),
-                width: 1600,
-                height: 1000,
-                size: 464623,
-                painted: false,
-            },
+            source: None,
+            confirmation: None,
             rendered: None,
             interim: None,
             format: "png".into(),
@@ -301,7 +277,10 @@ impl Studio {
             timer.cancel();
         }
         self.preview.write().queued = false;
-        if !self.preview.peek().auto || self.preview.peek().current(&self.editor.peek()) {
+        if self.preview.peek().source.is_none()
+            || !self.preview.peek().auto
+            || self.preview.peek().current(&self.editor.peek())
+        {
             return;
         }
         if delay == 0 {
@@ -320,16 +299,25 @@ impl Studio {
         if self.preview.peek().current(&self.editor.peek()) {
             return;
         }
-        if self.preview.peek().busy {
+        if self.preview.peek().busy || self.preview.peek().confirmation.is_some() {
             self.preview.write().queued = true;
             return;
         }
         self.error.set(None);
         let pipeline = self.editor.peek().pipeline();
-        let url = self.preview.peek().source.url.clone();
+        let Some(url) = self
+            .preview
+            .peek()
+            .source
+            .as_ref()
+            .map(|s| s.photo.url.clone())
+        else {
+            return;
+        };
         let format = self.preview.peek().format.clone();
         self.preview.write().busy = true;
-        spawn(async move {
+        // The upload control that initiated this render may just have unmounted.
+        spawn_forever(async move {
             let result = process(&url, Some(&pipeline), &format, self).await;
             let relevant = self.matches(&pipeline, &format);
             let mut preview = self.preview.write();
@@ -342,6 +330,7 @@ impl Studio {
                             pipeline,
                             format,
                             photo,
+                            downloaded: false,
                         })
                     }
                     Err(e) => self.error.set(Some(e)),
@@ -358,7 +347,7 @@ impl Studio {
     }
 
     pub fn upload(mut self, files: Vec<FileData>) {
-        if self.preview.peek().busy {
+        if self.preview.peek().busy || self.preview.peek().confirmation.is_some() {
             return;
         }
         let Some(file) = files.first() else { return };
@@ -378,25 +367,72 @@ impl Studio {
         let Ok(url) = web_sys::Url::create_object_url_with_blob(blob) else {
             return;
         };
+        self.load(name, url);
+    }
+
+    pub fn sample(self) {
+        self.load("alpine-lake.jpg".into(), "/alpine-lake.jpg".into());
+    }
+
+    fn load(mut self, name: String, url: String) {
         self.error.set(None);
         self.preview.write().busy = true;
         spawn(async move {
             let result = process(&url, None, "", self).await;
-            let mut preview = self.preview.write();
-            preview.busy = false;
+            self.preview.write().busy = false;
             match result {
-                Ok(photo) => {
-                    preview.source = photo;
-                    preview.name = name;
-                    preview.rendered = None;
-                    drop(preview);
-                    self.changed(0);
-                }
+                Ok(photo) => self.change_image(ImageChange::Replace(Source { name, photo })),
                 Err(e) => {
                     let _ = web_sys::Url::revoke_object_url(&url);
+                    self.resume_preview();
                     self.error.set(Some(e));
                 }
             }
         });
+    }
+
+    pub fn change_image(mut self, change: ImageChange) {
+        let preview = self.preview.peek();
+        let confirm = preview
+            .rendered
+            .as_ref()
+            .is_some_and(|output| !output.downloaded || !preview.current(&self.editor.peek()));
+        drop(preview);
+        if confirm {
+            self.preview.write().confirmation = Some(change);
+        } else {
+            self.apply_image(change);
+        }
+    }
+
+    pub fn confirm_image(mut self, discard: bool) {
+        let Some(change) = self.preview.write().confirmation.take() else {
+            return;
+        };
+        if discard {
+            self.apply_image(change);
+        } else {
+            self.resume_preview();
+        }
+    }
+
+    fn resume_preview(mut self) {
+        if std::mem::take(&mut self.preview.write().queued) {
+            self.render();
+        }
+    }
+
+    fn apply_image(mut self, change: ImageChange) {
+        document::eval(
+            "clearTimeout(window.imgpipeIdle); window.imgpipeWorker?.terminate(); window.imgpipeWorker = null;",
+        );
+        let mut preview = self.preview.write();
+        preview.source = match change {
+            ImageChange::Remove => None,
+            ImageChange::Replace(source) => Some(source),
+        };
+        preview.rendered = None;
+        drop(preview);
+        self.changed(0);
     }
 }

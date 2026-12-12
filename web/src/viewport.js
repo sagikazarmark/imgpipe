@@ -1,27 +1,5 @@
-const stage = document.querySelector('.stage');
-const view = stage.querySelector('.viewport');
+const view = document.querySelector('.viewport');
 const frame = view.querySelector('.frame');
-
-// Files are protected until drop. Inspect types so dragging a pipeline step
-// across the preview never activates the upload target.
-let dropTimeout;
-function hideDropTarget() {
-    clearTimeout(dropTimeout);
-    stage.removeAttribute('data-dropping');
-}
-stage.ondragenter = stage.ondragover = event => {
-    if (!event.dataTransfer.types.includes('Files')) return;
-    event.preventDefault();
-    event.dataTransfer.dropEffect = 'copy';
-    stage.toggleAttribute('data-dropping', true);
-    // Cancelled external drags can stop sending dragover without a dragleave.
-    clearTimeout(dropTimeout);
-    dropTimeout = setTimeout(hideDropTarget, 1000);
-};
-stage.ondragleave = event => {
-    if (!stage.contains(event.relatedTarget)) hideDropTarget();
-};
-stage.addEventListener('drop', hideDropTarget);
 
 // Remember the image point at the center, not a scroll offset in CSS pixels.
 // Ignore scroll events caused by the browser clamping offsets during layout.

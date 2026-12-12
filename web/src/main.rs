@@ -8,7 +8,7 @@ mod settings;
 use components::button::Button;
 use dioxus::prelude::*;
 use dioxus_icons::lucide as icon;
-use model::{Editor, Preview, Studio};
+use model::{Editor, ImageChange, Preview, Studio};
 
 fn main() {
     dioxus::launch(App);
@@ -17,12 +17,11 @@ fn main() {
 #[component]
 fn App() -> Element {
     let mut studio = Studio {
-        editor: use_signal(Editor::sample),
+        editor: use_signal(Editor::default),
         preview: use_signal(Preview::default),
         error: use_signal(|| None),
     };
     let mut dark = use_signal(|| false);
-    use_effect(move || studio.render());
 
     rsx! {
         div { class: "studio", "data-theme": if dark() { "dark" } else { "light" },
@@ -118,69 +117,140 @@ fn App() -> Element {
 }
 
 #[component]
-fn Canvas(mut studio: Studio) -> Element {
-    let mut zoom = use_signal(|| 100);
+fn Canvas(studio: Studio) -> Element {
     let mut expanded = use_signal(|| false);
     let preview = studio.preview.read();
+    let busy = preview.busy;
+    rsx! {
+        section {
+            class: "panel preview",
+            class: if expanded() && preview.source.is_some() { "expanded" },
+            onmounted: move |_| { document::eval(include_str!("drop.js")); },
+            ondrop: move |event| {
+                event.prevent_default();
+                studio.upload(event.data_transfer().files());
+            },
+            onkeydown: move |event| {
+                if event.key() == Key::Escape { expanded.set(false); }
+            },
+            if let Some(source) = &preview.source {
+                ImagePreview { key: "{source.photo.url}", studio, expanded }
+            } else {
+                div { class: "stage empty-stage",
+                    onmounted: move |_| expanded.set(false),
+                    div { class: "empty-image",
+                        icon::ImageUp { size: 36 }
+                        h2 { if busy { "Loading image…" } else { "Drop an image here" } }
+                        p { "PNG, JPEG or WebP · Up to 32 MB" }
+                        Upload { studio, primary: true }
+                        button {
+                            class: "try-sample", disabled: busy,
+                            onclick: move |_| studio.sample(),
+                            "Try sample image"
+                        }
+                    }
+                }
+            }
+            div { class: "drop-message",
+                div {
+                    icon::Upload { size: 28 }
+                    if busy { "Wait for the preview to finish" }
+                    else { "Drop your image here" }
+                    small { "PNG, JPEG or WebP · Up to 32 MB" }
+                }
+            }
+        }
+        if let Some(change) = &preview.confirmation {
+            dialog {
+                class: "chooser confirm-image",
+                aria_labelledby: "confirm-title",
+                aria_describedby: "confirm-detail",
+                onmounted: move |_| { document::eval("document.querySelector('.confirm-image').showModal()"); },
+                oncancel: move |_| studio.confirm_image(false),
+                h2 { id: "confirm-title",
+                    match change {
+                        ImageChange::Remove => "Remove image?",
+                        ImageChange::Replace(_) => "Replace image?",
+                    }
+                }
+                p { id: "confirm-detail",
+                    "You haven’t downloaded the current result. Your pipeline will be kept."
+                }
+                div { class: "flex justify-end gap-2",
+                    button { class: "btn", onclick: move |_| studio.confirm_image(false), "Cancel" }
+                    button { class: "btn discard", onclick: move |_| studio.confirm_image(true),
+                        match change {
+                            ImageChange::Remove => "Remove image",
+                            ImageChange::Replace(_) => "Replace image",
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn Upload(studio: Studio, primary: bool) -> Element {
+    rsx! {
+        label {
+            class: "btn file-button", class: if primary { "primary" },
+            title: "Choose or drop a PNG, JPEG or WebP (up to 32 MB)",
+            icon::Upload { size: 17 }
+            "Upload image"
+            input {
+                r#type: "file",
+                disabled: studio.preview.read().busy,
+                accept: "image/jpeg,image/png,image/webp",
+                aria_label: "Upload image",
+                onclick: move |_| {
+                    document::eval("document.querySelector('input[accept*=jpeg]').value = ''");
+                },
+                onchange: move |event| studio.upload(event.files()),
+            }
+        }
+    }
+}
+
+#[component]
+fn ImagePreview(mut studio: Studio, mut expanded: Signal<bool>) -> Element {
+    let mut zoom = use_signal(|| 100);
+    let preview = studio.preview.read();
+    let Some(source) = &preview.source else {
+        return rsx! {};
+    };
     let busy = preview.busy;
     let current = preview.current(&studio.editor.read());
     let output = preview.displayed();
     let original = preview.original;
-    let shown = output.filter(|_| !original).unwrap_or(&preview.source);
-    let name = &preview.name;
-    let details = preview.source.details();
+    let shown = output.filter(|_| !original).unwrap_or(&source.photo);
+    let name = &source.name;
+    let details = source.photo.details();
     let stem = name
         .rsplit_once('.')
         .map_or(name.as_str(), |(stem, _)| stem);
     let download = format!("{stem}-processed.{}", preview.format);
 
     rsx! {
-        section {
-            class: "panel preview",
-            class: if expanded() { "expanded" },
-            onkeydown: move |event| {
-                if event.key() == Key::Escape {
-                    expanded.set(false)
-                }
-            },
+        Fragment {
             div { class: "source flex items-center gap-3",
-                img { class: "thumb", src: "{preview.source.url}", alt: "" }
+                img { class: "thumb", src: "{source.photo.url}", alt: "" }
                 div { class: "min-w-0 flex-1",
                     h2 { class: "truncate", "{name}" }
                     p { "{details}" }
                 }
-                label {
-                    class: "btn file-button",
-                    title: "Choose or drop a PNG, JPEG or WebP (up to 32 MB)",
-                    icon::Upload { size: 17 }
-                    "Upload image"
-                    input {
-                        r#type: "file",
-                        disabled: busy,
-                        accept: "image/jpeg,image/png,image/webp",
-                        aria_label: "Upload image",
-                        onclick: move |_| {
-                            document::eval("document.querySelector('input[accept*=jpeg]').value = ''");
-                        },
-                        onchange: move |event| {
-                            zoom.set(100);
-                            studio.upload(event.files());
-                        },
-                    }
+                Upload { studio, primary: false }
+                button {
+                    class: "tool remove", title: "Remove image", aria_label: "Remove image",
+                    disabled: busy,
+                    onclick: move |_| studio.change_image(ImageChange::Remove),
+                    icon::X { size: 18 }
                 }
             }
             div {
                 class: "stage",
                 onmounted: move |_| {
                     document::eval(include_str!("viewport.js"));
-                },
-                ondrop: move |event| {
-                    event.prevent_default();
-                    let files = event.data_transfer().files();
-                    if !busy && !files.is_empty() {
-                        zoom.set(100);
-                        studio.upload(files);
-                    }
                 },
                 div { class: "viewport",
                     div {
@@ -236,14 +306,6 @@ fn Canvas(mut studio: Studio) -> Element {
                         }
                     }
                 }
-                div { class: "drop-message",
-                    div {
-                        icon::Upload { size: 28 }
-                        if busy { "Wait for the preview to finish" }
-                        else { "Drop your image here" }
-                        small { "PNG, JPEG or WebP · Up to 32 MB" }
-                    }
-                }
             }
             div { class: "output flex items-center justify-between gap-3",
                 div { class: "switcher flex",
@@ -284,6 +346,11 @@ fn Canvas(mut studio: Studio) -> Element {
                             class: "btn download",
                             href: "{photo.url}",
                             download,
+                            onclick: move |_| {
+                                if let Some(output) = &mut studio.preview.write().rendered {
+                                    output.downloaded = true;
+                                }
+                            },
                             icon::Download { size: 17 }
                             "Download"
                         }
