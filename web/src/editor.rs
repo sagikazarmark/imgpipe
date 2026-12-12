@@ -54,7 +54,7 @@ fn step_title(step: &Step) -> Element {
         _ => return rsx!("{step.op()}"),
     };
     rsx! {
-        span { class: "tile {step.op()}", {glyph} }
+        span { class: "tile {step.op()} grid size-8 place-items-center rounded-lg", {glyph} }
         "{label}"
     }
 }
@@ -87,7 +87,7 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                     "Clear"
                 }
             }
-            div { class: "steps flex flex-col", class: if drag().is_some() { "reordering" },
+            div { class: "steps flex flex-1 flex-col overflow-y-auto pb-4", class: if drag().is_some() { "reordering" },
                 if editor.read().has_outputs() {
                     p { "Only shared steps run here. Output variants are preserved in exported JSON." }
                 }
@@ -123,9 +123,9 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                             drag.set(None);
                             target.set(None);
                         },
-                        div { class: "step-head flex items-center",
+                        div { class: "step-head flex items-center pr-1.5",
                             button {
-                                class: "grip",
+                                class: "grip py-3 pl-2.5",
                                 draggable: true,
                                 title: "Drag or use arrow keys to reorder",
                                 ondragstart: move |event| {
@@ -150,7 +150,7 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                                 icon::GripVertical { size: 17 }
                             }
                             button {
-                                class: "step-name flex flex-1 items-center gap-2.5",
+                                class: "step-name flex flex-1 items-center gap-2.5 font-semibold",
                                 aria_expanded: row.expanded,
                                 onclick: move |_| editor.write().rows[i].expanded ^= true,
                                 {step_title(&row.step)}
@@ -178,7 +178,7 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                         }
                         if row.expanded {
                             if matches!(&row.step, Step::Crop(_)) || matches!(&row.step, Step::Text(t) if !t.boxes.is_empty()) {
-                                div { class: "edit-position",
+                                div { class: "edit-position px-4 pb-3.5",
                                     Button {
                                         class: "w-full",
                                         disabled: empty || preview.pending(),
@@ -191,7 +191,7 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                                 step: row.step.clone(),
                                 onchange: move |step| studio.setting(i, step),
                             }
-                            div { class: "reorder gap-3",
+                            div { class: "hidden gap-3 px-4.5 pb-3.5 text-xs pointer-coarse:flex",
                                 button {
                                     disabled: i == 0,
                                     onclick: move |_| studio.edit(|e| e.reorder(i, i.saturating_sub(1))),
@@ -212,7 +212,7 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                 }
             }
             div { class: "run",
-                label { class: "auto-preview flex items-center justify-between",
+                label { class: "auto-preview flex cursor-pointer items-center justify-between font-semibold",
                     "Auto preview"
                     input {
                         class: "toggle toggle-sm", r#type: "checkbox", checked: preview.auto,
@@ -237,7 +237,7 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                 }
                 if !empty && (!preview.auto || (!current && !preview.pending())) {
                     Button {
-                        class: "primary w-full", disabled: busy || current,
+                        class: "primary mt-3 w-full", disabled: busy || current,
                         onclick: move |_| studio.render(),
                         icon::Play { size: 16, fill: "currentColor" } "Render preview"
                     }
@@ -278,7 +278,7 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                 div { class: "grid grid-cols-3 gap-2",
                     for step in choices() {
                         button {
-                            class: "step-name flex flex-col items-center gap-2",
+                            class: "step-name flex flex-col items-center gap-2 rounded-lg border border-(--stroke) py-3 font-semibold",
                             onclick: {
                                 let step = step.clone();
                                 move |_| {

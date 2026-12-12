@@ -7,8 +7,9 @@ fn Slider(label: &'static str, value: f32, min: f32, max: f32, change: Callback<
     rsx! {
         label { class: "slider",
             span { "{label}" }
-            output { "{value:.2}" }
+            output { class: "rounded-md text-center text-xs leading-5.5 tabular-nums", "{value:.2}" }
             input {
+                class: "h-3.5 w-full appearance-none",
                 r#type: "range",
                 min,
                 max: max.max(value),

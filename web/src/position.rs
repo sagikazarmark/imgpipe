@@ -294,19 +294,19 @@ pub fn PositionEditor(
             div { class: "position-bar flex items-center gap-2",
                 if crop { icon::Crop { size: 19 } h2 { "Edit crop" } }
                 else { icon::Type { size: 19 } h2 { "Position text" } }
-                span { class: "position-source", if ready { "Step input · {width} × {height} px" } }
+                span { class: "position-source pl-2", if ready { "Step input · {width} × {height} px" } }
                 button { class: "btn ml-auto", id: "cancel-position", onclick: move |_| finish.call(Ok(None)), "Cancel" }
                 button { class: "btn primary", id: "apply-position", disabled: !ready, onclick: move |_| editor.apply(), "Apply" }
             }
-            div { class: "position-stage",
+            div { class: "position-stage grid flex-1 place-items-center p-6 text-white",
                 if !ready { span { class: "loading loading-spinner" } }
-                div { class: "position-frame", hidden: !ready, style: "--ratio:{width}/{height}",
+                div { class: "position-frame relative touch-none overflow-clip select-none", hidden: !ready, style: "--ratio:{width}/{height}",
                     class: if state.fixed { "fixed-size" },
-                    canvas { class: "position-base", id: "position-base" }
+                    canvas { class: "absolute inset-0 size-full", id: "position-base" }
                     if !crop {
-                        div { class: "position-layers",
+                        div { class: "absolute inset-0",
                             for (i,b) in state.boxes.iter().enumerate() {
-                                canvas { id: "layer-{i}", hidden: b.layer.is_none(),
+                                canvas { class: "absolute max-w-none", id: "layer-{i}", hidden: b.layer.is_none(),
                                     style: b.layer.map(|[dx,dy,dw,dh]| {
                                         let [x,y,w,h] = b.rect;
                                         place(state.size, [x+dx*w,y+dy*h,dw*w,dh*h])
@@ -318,7 +318,7 @@ pub fn PositionEditor(
                     if ready {
                         for (i,b) in state.boxes.iter().enumerate() {
                             div {
-                                class: "selection", class: if crop { "crop-selection" },
+                                class: "selection absolute cursor-move", class: if crop { "crop-selection" },
                                 class: if state.active == i { "selected" },
                                 style: place(state.size, b.rect),
                                 tabindex: 0, role: "group",
@@ -339,7 +339,7 @@ pub fn PositionEditor(
                     div { class: "guide horizontal", hidden: horizontal.is_none(), top: "{horizontal.unwrap_or(0)}%" }
                 }
             }
-            fieldset { class: "position-tools", disabled: !ready,
+            fieldset { class: "position-tools grid grid-cols-5 gap-3.5 px-5 pt-4 pb-2.5", disabled: !ready,
                 if crop {
                     label { "Aspect ratio"
                         select { class: "select", id: "crop-ratio", onchange: move |e| draft.write().preset(&e.value()),
@@ -380,7 +380,7 @@ pub fn PositionEditor(
                     }
                 }
             }
-            p { class: "position-hint",
+            p { class: "position-hint px-5 pb-3.5",
                 if crop { "Hold Shift while resizing to keep the crop ratio. " }
                 "Alt bypasses snapping. Arrow keys nudge by 1 px, Shift + arrows by 10 px."
             }

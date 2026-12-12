@@ -29,11 +29,11 @@ fn App() -> Element {
     let mut dark = use_signal(|| false);
 
     rsx! {
-        div { class: "studio", "data-theme": if dark() { "dark" } else { "light" },
-            header {
+        div { class: "studio min-h-dvh", "data-theme": if dark() { "dark" } else { "light" },
+            header { class: "border-b border-(--stroke) bg-(--surface)",
                 div { class: "shell flex items-center justify-between",
                     h1 { class: "flex items-center gap-2.5",
-                        img { src: "/logo.svg", alt: "" }
+                        img { class: "w-9", src: "/logo.svg", alt: "" }
                         "imgpipe"
                     }
                     nav { class: "flex items-center gap-2.5",
@@ -88,7 +88,7 @@ fn App() -> Element {
                     }
                 }
             }
-            main { class: "shell",
+            main { class: "shell grid gap-6",
                 editor::Sidebar { studio }
                 Canvas { studio }
             }
@@ -101,7 +101,7 @@ fn App() -> Element {
                     href: "https://github.com/sagikazarmark/imgpipe",
                     target: "_blank",
                     rel: "noopener",
-                    class: "flex items-center gap-1.5",
+                    class: "flex items-center gap-1.5 hover:text-(--accent)",
                     "GitHub"
                     icon::ArrowUpRight { size: 15 }
                 }
@@ -129,7 +129,7 @@ fn Canvas(studio: Studio) -> Element {
     let busy = preview.busy;
     rsx! {
         section {
-            class: "panel preview",
+            class: "panel preview relative",
             class: if expanded() && preview.source.is_some() { "expanded" },
             "data-dropping": dropping.read().is_some().then_some(""),
             ondragenter: move |event| browser::file_drag(event, dropping),
@@ -146,7 +146,7 @@ fn Canvas(studio: Studio) -> Element {
             if let Some(source) = &preview.source {
                 ImagePreview { key: "{source.photo.url}", studio, expanded }
             } else {
-                div { class: "stage empty-stage",
+                div { class: "stage empty-stage grid place-items-center",
                     onmounted: move |_| expanded.set(false),
                     div { class: "empty-image",
                         icon::ImageUp { size: 36 }
@@ -154,7 +154,7 @@ fn Canvas(studio: Studio) -> Element {
                         p { "PNG, JPEG or WebP · Up to 32 MB" }
                         Upload { studio, primary: true }
                         button {
-                            class: "try-sample", disabled: busy,
+                            class: "try-sample mx-auto mt-3.5 block text-[13px] font-[550] text-(--accent) hover:underline", disabled: busy,
                             onclick: move |_| studio.sample(),
                             "Try sample image"
                         }
@@ -183,7 +183,7 @@ fn Canvas(studio: Studio) -> Element {
                         ImageChange::Replace(_) => "Replace image?",
                     }
                 }
-                p { id: "confirm-detail",
+                p { id: "confirm-detail", class: "mt-2 mb-5 text-(--secondary)",
                     "You haven’t downloaded the current result. Your pipeline will be kept."
                 }
                 div { class: "flex justify-end gap-2",
@@ -243,7 +243,7 @@ fn ImagePreview(mut studio: Studio, mut expanded: Signal<bool>) -> Element {
     rsx! {
         Fragment {
             div { class: "source flex items-center gap-3",
-                img { class: "thumb", src: "{source.photo.url}", alt: "" }
+                img { class: "thumb h-11 w-12 object-cover", src: "{source.photo.url}", alt: "" }
                 div { class: "min-w-0 flex-1",
                     h2 { class: "truncate", "{name}" }
                     p { "{details}" }
@@ -258,7 +258,7 @@ fn ImagePreview(mut studio: Studio, mut expanded: Signal<bool>) -> Element {
             }
             div {
                 class: "stage",
-                div { class: "viewport",
+                div { class: "viewport absolute inset-0 flex overflow-auto select-none",
                     onmounted: move |e| viewport.set(Some(viewport::Viewport::mount(e))),
                     onresize: move |_| { if let Some(view) = viewport.write().as_mut() { view.resize(); } },
                     onscroll: move |_| { if let Some(view) = viewport.write().as_mut() { view.scroll(); } },
@@ -266,7 +266,7 @@ fn ImagePreview(mut studio: Studio, mut expanded: Signal<bool>) -> Element {
                     onpointermove: move |e| { if let Some(view) = viewport.peek().as_ref() { view.pan(e); } },
                     onlostpointercapture: move |_| { if let Some(view) = viewport.write().as_mut() { view.stop(); } },
                     div {
-                        class: "frame",
+                        class: "frame relative m-auto flex-none",
                         onresize: move |_| { if let Some(view) = viewport.write().as_mut() { view.resize(); } },
                         style: "--zoom:{zoom}; --ratio:{shown.width}/{shown.height};",
                         canvas {
