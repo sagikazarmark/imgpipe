@@ -1,0 +1,14 @@
+{
+  "name": "imgpipe-web",
+  "private": true,
+  "scripts": {
+    "css": "tailwindcss -i style.css -o public/style.css --minify",
+    "watch": "npm run css -- --watch=always"
+  },
+  "devDependencies": {
+    "@fontsource-variable/inter": "^5.2.0",
+    "@tailwindcss/cli": "^4.1.0",
+    "tailwindcss": "^4.1.0",
+    "daisyui": "^5.0.0"
+  }
+}

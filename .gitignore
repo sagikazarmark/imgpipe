@@ -11,3 +11,13 @@ devenv.local.yaml
 
 # Rust
 target/
+
+# Web build
+web/node_modules/
+web/dist/
+web/.wrangler/
+web/public/engine/
+web/public/style.css
+web/public/inter.woff2
+web/public/alpine-lake.jpg
+web/public/*-OFL.txt

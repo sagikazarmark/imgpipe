@@ -1,5 +1,9 @@
 # yaml-language-server: $schema=https://devenv.sh/devenv.schema.json
 inputs:
+  extras:
+    url: github:sagikazarmark/devenv-extras
+    overlays:
+      - default
   nixpkgs:
     url: github:cachix/devenv-nixpkgs/rolling
   rust-overlay:
@@ -9,3 +13,5 @@ inputs:
         follows: nixpkgs
   nixpkgs-multiverse:
     url: github:fzakaria/nixpkgs-multiverse
+imports:
+  - extras/modules
