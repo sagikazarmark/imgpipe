@@ -2,6 +2,7 @@
 mod components;
 mod editor;
 mod model;
+mod position;
 mod settings;
 
 use components::button::Button;
@@ -55,9 +56,7 @@ fn App() -> Element {
                                     };
                                     match result {
                                         Ok(editor) => {
-                                            studio.editor.set(editor);
-                                            studio.preview.write().original = true;
-                                            studio.error.set(None);
+                                            studio.edit(|current| *current = editor);
                                         }
                                         Err(e) => studio.error.set(Some(e)),
                                     }
@@ -125,16 +124,10 @@ fn Canvas(mut studio: Studio) -> Element {
     let mut dragging = use_signal(|| false);
     let preview = studio.preview.read();
     let busy = preview.busy;
-    let output = preview
-        .rendered
-        .as_ref()
-        .and_then(|(pipeline, photo)| studio.editor.read().matches(pipeline).then_some(photo));
-    let original = preview.original || output.is_none();
-    let shown = if original {
-        &preview.source
-    } else {
-        output.unwrap()
-    };
+    let current = preview.current(&studio.editor.read());
+    let output = preview.displayed();
+    let original = preview.original;
+    let shown = output.filter(|_| !original).unwrap_or(&preview.source);
     let name = &preview.name;
     let details = preview.source.details();
     let stem = name
@@ -195,12 +188,22 @@ fn Canvas(mut studio: Studio) -> Element {
                     div {
                         class: "frame",
                         style: "width:{zoom}%; height:{zoom}%;",
-                        img {
+                        canvas {
+                            id: "lossless-preview",
                             class: "picture",
-                            draggable: false,
-                            alt: if original { "Original image" } else { "Rendered preview" },
-                            src: "{shown.url}",
+                            hidden: !shown.painted,
+                            role: "img",
+                            aria_label: "Rendered preview",
                             style: "--ratio:{shown.width}/{shown.height};",
+                        }
+                        if !shown.painted {
+                            img {
+                                class: "picture",
+                                draggable: false,
+                                alt: if original { "Original image" } else { "Rendered preview" },
+                                src: "{shown.url}",
+                                style: "--ratio:{shown.width}/{shown.height};",
+                            }
                         }
                     }
                 }
@@ -250,25 +253,16 @@ fn Canvas(mut studio: Studio) -> Element {
                     }
                     button {
                         aria_pressed: !original,
-                        disabled: busy,
-                        onclick: move |_| {
-                            if studio
-                                .preview
-                                .peek()
-                                .rendered
-                                .as_ref()
-                                .is_some_and(|(pipeline, _)| studio.editor.peek().matches(pipeline))
-                            {
-                                studio.preview.write().original = false;
-                            } else {
-                                studio.render();
-                            }
-                        },
+                        onclick: move |_| studio.preview.write().original = false,
                         "Preview"
                     }
                 }
                 div { class: "actions flex items-center gap-2.5",
-                    if let Some(photo) = output {
+                    if preview.pending() {
+                        span { class: "output-details", if preview.interim.is_some() { "Encoding…" } else { "Updating…" } }
+                    } else if !current {
+                        span { class: "output-details", "Out of date" }
+                    } else if let Some(photo) = output {
                         span { class: "output-details", "{photo.details()}" }
                     }
                     select {
@@ -278,14 +272,13 @@ fn Canvas(mut studio: Studio) -> Element {
                         disabled: busy,
                         onchange: move |event| {
                             studio.preview.write().format = event.value();
-                            studio.preview.write().rendered = None;
-                            studio.render();
+                            if current { studio.render(); } else { studio.changed(0); }
                         },
                         option { value: "png", "PNG" }
                         option { value: "jpeg", "JPEG" }
                         option { value: "webp", "WebP" }
                     }
-                    if let Some(photo) = output.filter(|_| !busy) {
+                    if let Some(photo) = output.filter(|_| current && !preview.pending()) {
                         a {
                             class: "btn download",
                             href: "{photo.url}",

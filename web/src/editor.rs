@@ -1,6 +1,7 @@
 use crate::{
     components::{button::Button, loading::Loading},
     model::{Editor, Row, Studio},
+    position::PositionEditor,
     settings::Settings,
 };
 use dioxus::prelude::*;
@@ -63,7 +64,10 @@ pub fn Sidebar(mut studio: Studio) -> Element {
     let mut editor = studio.editor;
     let mut picker = use_signal(|| false);
     let mut drag = use_signal(|| None::<usize>);
-    let busy = studio.preview.read().busy;
+    let mut positioning = use_signal(|| None::<usize>);
+    let preview = studio.preview.read();
+    let busy = preview.busy;
+    let current = preview.current(&editor.read());
     let count = editor.read().rows.len();
     rsx! {
         aside { class: "panel sidebar",
@@ -75,8 +79,7 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                     class: "clear ml-auto flex items-center gap-1.5",
                     disabled: count == 0,
                     onclick: move |_| {
-                        editor.set(Editor::default());
-                        studio.error.set(None);
+                        studio.edit(|e| *e = Editor::default());
                     },
                     icon::Trash { size: 15 }
                     "Clear"
@@ -96,7 +99,7 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                         ondrop: move |event| {
                             event.prevent_default();
                             if let Some(from) = drag() {
-                                editor.write().reorder(from, i);
+                                studio.edit(|e| e.reorder(from, i));
                             }
                             drag.set(None);
                         },
@@ -110,11 +113,11 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                                 onkeydown: move |event| match event.key() {
                                     Key::ArrowUp => {
                                         event.prevent_default();
-                                        editor.write().reorder(i, i.saturating_sub(1));
+                                        studio.edit(|e| e.reorder(i, i.saturating_sub(1)));
                                     }
                                     Key::ArrowDown => {
                                         event.prevent_default();
-                                        editor.write().reorder(i, i + 1);
+                                        studio.edit(|e| e.reorder(i, i + 1));
                                     }
                                     _ => {}
                                 },
@@ -136,31 +139,41 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                                 r#type: "checkbox",
                                 aria_label: "Enable {row.step.op()}",
                                 checked: row.enabled,
-                                onchange: move |_| editor.write().rows[i].enabled ^= true,
+                                onchange: move |_| studio.edit(|e| e.rows[i].enabled ^= true),
                             }
                             button {
                                 class: "tool remove",
                                 title: "Remove {row.step.op()}",
                                 onclick: move |_| {
-                                    editor.write().rows.remove(i);
+                                    studio.edit(|e| { e.rows.remove(i); });
                                 },
                                 icon::X { size: 17 }
                             }
                         }
                         if row.expanded {
+                            if matches!(&row.step, Step::Crop(_)) || matches!(&row.step, Step::Text(t) if !t.boxes.is_empty()) {
+                                div { class: "edit-position",
+                                    Button {
+                                        class: "w-full",
+                                        disabled: preview.pending(),
+                                        onclick: move |_| positioning.set(Some(i)),
+                                        icon::Scan { size: 16 } "Edit on canvas"
+                                    }
+                                }
+                            }
                             Settings {
                                 step: row.step.clone(),
-                                onchange: move |step| editor.write().rows[i].step = step,
+                                onchange: move |step| studio.setting(i, step),
                             }
                             div { class: "reorder gap-3",
                                 button {
                                     disabled: i == 0,
-                                    onclick: move |_| editor.write().reorder(i, i.saturating_sub(1)),
+                                    onclick: move |_| studio.edit(|e| e.reorder(i, i.saturating_sub(1))),
                                     "Move up"
                                 }
                                 button {
                                     disabled: i + 1 == count,
-                                    onclick: move |_| editor.write().reorder(i, i + 1),
+                                    onclick: move |_| studio.edit(|e| e.reorder(i, i + 1)),
                                     "Move down"
                                 }
                             }
@@ -173,18 +186,49 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                 }
             }
             div { class: "run",
-                Button {
-                    class: "primary w-full",
-                    disabled: busy,
-                    onclick: move |_| studio.render(),
-                    if busy {
-                        Loading {}
-                        "Processing…"
-                    } else {
-                        icon::Play { size: 16, fill: "currentColor" }
-                        "Render preview"
+                label { class: "auto-preview flex items-center justify-between",
+                    "Auto preview"
+                    input {
+                        class: "toggle toggle-sm", r#type: "checkbox", checked: preview.auto,
+                        onchange: move |_| {
+                            studio.preview.write().auto ^= true;
+                            studio.changed(0);
+                        }
                     }
                 }
+                div { class: "preview-status flex items-center gap-1.5", role: "status",
+                    if preview.pending() {
+                        Loading { class: "size-3.5" }
+                        if preview.interim.is_some() { "Encoding download…" } else { "Updating preview…" }
+                    } else if current {
+                        svg { width: 15, height: 15, view_box: "0 0 16 16", "aria-hidden": "true",
+                            path { d: "M3 8l3 3 7-7", stroke: "currentColor", stroke_width: 2, fill: "none" }
+                        }
+                        "Preview up to date"
+                    } else if studio.error.read().is_some() {
+                        "Preview failed"
+                    } else { "Preview out of date" }
+                }
+                if !preview.auto || (!current && !preview.pending()) {
+                    Button {
+                        class: "primary w-full", disabled: busy || current,
+                        onclick: move |_| studio.render(),
+                        icon::Play { size: 16, fill: "currentColor" } "Render preview"
+                    }
+                }
+            }
+        }
+        if let Some(index) = positioning() {
+            PositionEditor {
+                studio, index,
+                finish: move |result: Result<Option<Step>, String>| {
+                    positioning.set(None);
+                    match result {
+                        Ok(Some(step)) => studio.edit(|editor| editor.rows[index].step = step),
+                        Ok(None) => (),
+                        Err(message) => studio.error.set(Some(message)),
+                    }
+                },
             }
         }
         if picker() {
@@ -214,11 +258,12 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                             onclick: {
                                 let step = step.clone();
                                 move |_| {
-                                    let mut editor = editor.write();
-                                    for row in &mut editor.rows {
-                                        row.expanded = false;
-                                    }
-                                    editor.rows.push(Row::new(step.clone()));
+                                    studio.edit(|editor| {
+                                        for row in &mut editor.rows {
+                                            row.expanded = false;
+                                        }
+                                        editor.rows.push(Row::new(step.clone()));
+                                    });
                                     picker.set(false);
                                     document::eval(
                                         "requestAnimationFrame(() => document.querySelector('.step-card.open')?.scrollIntoView({block:'nearest'}))",

@@ -1,5 +1,7 @@
+use dioxus::dioxus_core::Task;
 use dioxus::html::FileData;
 use dioxus::prelude::*;
+use gloo_timers::future::TimeoutFuture;
 use imgpipe::{Pipeline, Step, config::PipelineFile, steps::*};
 use serde::Deserialize;
 
@@ -122,10 +124,15 @@ pub struct Photo {
     pub width: u32,
     pub height: u32,
     pub size: u64,
+    #[serde(default)]
+    pub painted: bool,
 }
 
 impl Photo {
     pub fn details(&self) -> String {
+        if self.url.is_empty() {
+            return format!("{} × {} px  ·  Encoding…", self.width, self.height);
+        }
         let size = if self.size >= 1 << 20 {
             format!("{:.1} MB", self.size as f64 / 1048576.)
         } else {
@@ -146,10 +153,38 @@ impl Drop for Photo {
 pub struct Preview {
     pub name: String,
     pub source: Photo,
-    pub rendered: Option<(Pipeline, Photo)>,
+    pub rendered: Option<Output>,
+    pub interim: Option<Photo>,
     pub format: String,
     pub original: bool,
     pub busy: bool,
+    pub auto: bool,
+    timer: Option<Task>,
+    queued: bool,
+}
+
+pub struct Output {
+    pipeline: Pipeline,
+    format: String,
+    pub photo: Photo,
+}
+
+impl Preview {
+    pub fn current(&self, editor: &Editor) -> bool {
+        self.rendered
+            .as_ref()
+            .is_some_and(|result| self.format == result.format && editor.matches(&result.pipeline))
+    }
+
+    pub fn displayed(&self) -> Option<&Photo> {
+        self.interim
+            .as_ref()
+            .or_else(|| self.rendered.as_ref().map(|r| &r.photo))
+    }
+
+    pub fn pending(&self) -> bool {
+        self.busy || self.timer.is_some() || self.queued
+    }
 }
 
 impl Default for Preview {
@@ -161,20 +196,62 @@ impl Default for Preview {
                 width: 1600,
                 height: 1000,
                 size: 464623,
+                painted: false,
             },
             rendered: None,
+            interim: None,
             format: "png".into(),
             original: false,
             busy: false,
+            auto: true,
+            timer: None,
+            queued: false,
         }
     }
 }
 
-async fn process(url: &str, pipeline: Option<&Pipeline>, format: &str) -> Result<Photo, String> {
-    let js = document::eval(include_str!("render.js"));
+#[derive(Deserialize)]
+enum Update {
+    Preview(u32, u32),
+    Done(Photo),
+    Error(String),
+}
+
+async fn process(
+    url: &str,
+    pipeline: Option<&Pipeline>,
+    format: &str,
+    mut studio: Studio,
+) -> Result<Photo, String> {
+    let mut js = document::eval(include_str!("render.js"));
     let json = pipeline.map(|p| serde_json::to_string(p).unwrap());
     js.send((url, json, format)).map_err(|e| e.to_string())?;
-    js.join().await.map_err(|e| e.to_string())?
+    loop {
+        match js.recv().await.map_err(|e| e.to_string())? {
+            Update::Done(photo) => return Ok(photo),
+            Update::Error(e) => return Err(e),
+            Update::Preview(width, height) => {
+                // Authorize painting only if this job still describes the editor.
+                let accept = pipeline.is_some_and(|p| studio.matches(p, format));
+                js.send(accept).map_err(|e| e.to_string())?;
+                if accept {
+                    let mut state = studio.preview.write();
+                    if let Some(last) = &mut state.rendered {
+                        // The canvas is about to be reused. Keep the last good
+                        // blob as a fallback if encoding fails.
+                        last.photo.painted = false;
+                    }
+                    state.interim = Some(Photo {
+                        url: String::new(),
+                        width,
+                        height,
+                        size: 0,
+                        painted: true,
+                    });
+                }
+            }
+        }
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -185,8 +262,66 @@ pub struct Studio {
 }
 
 impl Studio {
+    fn matches(self, pipeline: &Pipeline, format: &str) -> bool {
+        self.preview.peek().format == format && self.editor.peek().matches(pipeline)
+    }
+
+    pub fn edit(mut self, edit: impl FnOnce(&mut Editor)) {
+        edit(&mut self.editor.write());
+        self.changed(0);
+    }
+
+    pub fn setting(mut self, index: usize, step: Step) {
+        let mut editor = self.editor.write();
+        let row = &mut editor.rows[index];
+        if row.step == step {
+            return;
+        }
+        let delay = match (&row.step, &step) {
+            (_, Step::Adjust(_)) => 150,
+            (Step::Sharpen(a), Step::Sharpen(b)) if a.threshold == b.threshold => 150,
+            (Step::Text(a), Step::Text(b))
+                if a.boxes.iter().zip(&b.boxes).any(|(a, b)| a.size != b.size) =>
+            {
+                150
+            }
+            (_, Step::Rotate(_) | Step::Flip(_)) => 0,
+            _ => 300,
+        };
+        row.step = step;
+        if row.enabled {
+            drop(editor);
+            self.changed(delay);
+        }
+    }
+
+    pub fn changed(mut self, delay: u32) {
+        self.error.set(None);
+        if let Some(timer) = self.preview.write().timer.take() {
+            timer.cancel();
+        }
+        self.preview.write().queued = false;
+        if !self.preview.peek().auto || self.preview.peek().current(&self.editor.peek()) {
+            return;
+        }
+        if delay == 0 {
+            self.render();
+        } else {
+            let timer = spawn(async move {
+                TimeoutFuture::new(delay).await;
+                self.preview.write().timer = None;
+                self.render();
+            });
+            self.preview.write().timer = Some(timer);
+        }
+    }
+
     pub fn render(mut self) {
+        if self.preview.peek().current(&self.editor.peek()) {
+            return;
+        }
         if self.preview.peek().busy {
+            self.preview.write().queued = true;
             return;
         }
         self.error.set(None);
@@ -195,15 +330,29 @@ impl Studio {
         let format = self.preview.peek().format.clone();
         self.preview.write().busy = true;
         spawn(async move {
-            let result = process(&url, Some(&pipeline), &format).await;
+            let result = process(&url, Some(&pipeline), &format, self).await;
+            let relevant = self.matches(&pipeline, &format);
             let mut preview = self.preview.write();
             preview.busy = false;
-            match result {
-                Ok(photo) => {
-                    preview.rendered = Some((pipeline, photo));
-                    preview.original = false;
+            let displayed = preview.interim.take().is_some();
+            if relevant || (displayed && result.is_ok() && !preview.current(&self.editor.peek())) {
+                match result {
+                    Ok(photo) => {
+                        preview.rendered = Some(Output {
+                            pipeline,
+                            format,
+                            photo,
+                        })
+                    }
+                    Err(e) => self.error.set(Some(e)),
                 }
-                Err(e) => self.error.set(Some(e)),
+            }
+            // Only one job may touch the worker. A burst of changes while
+            // busy requests one follow-up, using the latest editor state.
+            let again = std::mem::take(&mut preview.queued);
+            drop(preview);
+            if again && !relevant {
+                self.render();
             }
         });
     }
@@ -232,7 +381,7 @@ impl Studio {
         self.error.set(None);
         self.preview.write().busy = true;
         spawn(async move {
-            let result = process(&url, None, "").await;
+            let result = process(&url, None, "", self).await;
             let mut preview = self.preview.write();
             preview.busy = false;
             match result {
@@ -240,7 +389,8 @@ impl Studio {
                     preview.source = photo;
                     preview.name = name;
                     preview.rendered = None;
-                    preview.original = true;
+                    drop(preview);
+                    self.changed(0);
                 }
                 Err(e) => {
                     let _ = web_sys::Url::revoke_object_url(&url);

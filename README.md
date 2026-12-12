@@ -27,11 +27,27 @@ and use the arrow keys to reorder steps. **Import JSON** reads version 1 pipelin
 {"version":1,"steps":[{"op":"resize","max_long_side":1280},{"op":"sharpen","amount":0.3}]}
 ```
 
-Upload or drop a PNG, JPEG or WebP (up to 32 MiB and 32 megapixels). **Render preview**
-runs the shared steps in a browser worker. Compare the result with **Original** and
+Upload or drop a PNG, JPEG or WebP (up to 32 MiB and 32 megapixels). **Auto preview**
+updates the result as you edit. Turn it off to run expensive pipelines manually with
+**Render preview**. The last successful preview stays visible while you edit, and
+downloads are available only for the current settings. Compare with **Original** and
 download the rendered bytes as PNG, JPEG (quality 90) or lossless WebP. Changing format
-renders again. Text steps can use the `anton` and `oswald` fonts. CLI `outputs` variants
+reuses the rendered pixels when available. Text steps can use the `anton` and `oswald` fonts. CLI `outputs` variants
 are preserved in exported JSON; run them with the CLI.
+
+Expand **Crop** or **Text** and choose **Edit on canvas** to see the image entering
+that step. Drag a box to move it, resize with its handles, or enter coordinates in
+pixels or percentages. In **Free** mode, hold Shift while resizing to keep the crop's
+proportions from the start of the drag. **Original** locks the step input's aspect ratio.
+For text, select a box on the image or from the list. Hold Alt while moving either a
+crop or text box to bypass center and edge snapping.
+Arrow keys move a focused box by one pixel (Shift for ten). **Apply** (Enter) commits
+the draft and resumes your preview mode; **Cancel** (Escape) discards it.
+
+The worker caches up to 64 MiB of pixels and downloads for the current image. When you
+edit or toggle a step, the next render resumes after the longest matching sequence of
+steps. The least recently used results are evicted first. Replacing the image or leaving
+the worker idle for a minute clears the cache.
 
 The app has its own Cargo workspace in `web/`. Inside `devenv shell`:
 
