@@ -290,7 +290,9 @@ footer a:hover { color: var(--accent); }
     border: 2px dashed var(--accent); border-radius: 12px;
 }
 .preview[data-dropping] .drop-message { display: grid; }
+.preview[data-dropping] .empty-image { visibility: hidden; }
 .drop-message div { display: grid; justify-items: center; gap: 5px; background: var(--surface); padding: 18px 24px; border-radius: 12px; font-size: 16px; font-weight: 600; }
+.empty-stage + .drop-message div { background: transparent; font-size: 18px; text-align: center; }
 .drop-message svg { color: var(--accent); }
 .drop-message small { font-size: 12px; color: var(--secondary); font-weight: 500; }
 .preview.expanded { position: fixed; inset: 0; z-index: 4; border-radius: 0; }
