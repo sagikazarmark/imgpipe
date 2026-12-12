@@ -14,6 +14,44 @@ outputs.
 | ----- | ----------- | - |
 | [`imgpipe`](crates/imgpipe) | The library: decoding, steps, text overlay, encoders, and the WebAssembly notes | [![crates.io](https://img.shields.io/crates/v/imgpipe?style=flat-square)](https://crates.io/crates/imgpipe) [![docs.rs](https://img.shields.io/docsrs/imgpipe?style=flat-square)](https://docs.rs/imgpipe) |
 | [`imgpipe-cli`](crates/imgpipe-cli) | The `imgpipe` command-line tool: run, validate and explain pipeline files | [![crates.io](https://img.shields.io/crates/v/imgpipe-cli?style=flat-square)](https://crates.io/crates/imgpipe-cli) |
+| [`imgpipe-web`](web) | Dioxus editor for building, previewing and exporting pipelines locally in the browser | |
+
+## Browser editor
+
+Run `devenv up` and open the URL printed by `dx` (normally `http://127.0.0.1:8080`).
+Start with the sample, or use **Clear** and **Add step**. Drag the handles or focus one
+and use the arrow keys to reorder steps. **Import JSON** reads version 1 pipeline files;
+**Export JSON** saves enabled steps. For example:
+
+```json
+{"version":1,"steps":[{"op":"resize","max_long_side":1280},{"op":"sharpen","amount":0.3}]}
+```
+
+Upload or drop a PNG, JPEG or WebP (up to 32 MiB and 32 megapixels). **Render preview**
+runs the shared steps in a browser worker. Compare the result with **Original** and
+download the rendered bytes as PNG, JPEG (quality 90) or lossless WebP. Changing format
+renders again. Text steps can use the `anton` and `oswald` fonts. CLI `outputs` variants
+are preserved in exported JSON; run them with the CLI.
+
+The app has its own Cargo workspace in `web/`. Inside `devenv shell`:
+
+```shell
+just web-build                         # release bundle in web/dist/public
+wrangler --cwd web dev                 # test the bundle locally
+wrangler --cwd web deploy --dry-run    # check the deployment
+just web-deploy                        # build and deploy after wrangler login
+```
+
+Cloudflare Workers Static Assets serves the bundle, including the WebAssembly engine.
+Images never leave the browser. `devenv-extras` supplies Dioxus, worker-build and Wrangler;
+the static deployment needs no server-side worker script. `devenv up` builds the engine
+at startup and watches the Dioxus UI and Tailwind CSS. Restart after engine changes.
+
+The [daisyUI components](https://github.com/sagikazarmark/dioxus-daisyui-components/tree/706c7a0916b7a6450cd90c059a7395a47672ddbc)
+in `web/src/components` were installed with `dx components add button loading`.
+The [sample photo](https://images.unsplash.com/photo-1501785888041-af3ef285b470) is from
+[Unsplash](https://unsplash.com/license). Inter, Anton and Oswald are distributed under
+the SIL Open Font License. This software is based in part on the work of the Independent JPEG Group.
 
 ## Development
 

@@ -1,0 +1,392 @@
+use dioxus::prelude::*;
+use imgpipe::{Step, overlay::FontSize, steps::*};
+
+#[component]
+fn Slider(label: &'static str, value: f32, min: f32, max: f32, change: Callback<f32>) -> Element {
+    let percent = ((value - min) / (max - min) * 100.).clamp(0., 100.);
+    rsx! {
+        label { class: "slider",
+            span { "{label}" }
+            output { "{value:.2}" }
+            input {
+                r#type: "range",
+                min,
+                max: max.max(value),
+                step: "0.01",
+                value,
+                style: "--fill:{percent}%",
+                aria_label: label,
+                oninput: move |e| {
+                    if let Ok(v) = e.value().parse() {
+                        change.call(v);
+                    }
+                },
+            }
+        }
+    }
+}
+
+#[component]
+pub fn Settings(step: Step, onchange: Callback<Step>) -> Element {
+    // Keep unexposed settings and IDs from imported JSON intact.
+    macro_rules! edit {
+        ($kind:ident, $p:ident, $field:ident) => {{
+            let mut p = $p.clone();
+            move |value| {
+                p.$field = value;
+                onchange.call(Step::$kind(p.clone()));
+            }
+        }};
+    }
+    let fields = match step {
+        Step::Adjust(p) => rsx! {
+            Slider {
+                label: "Brightness",
+                min: 0.,
+                max: 2.,
+                value: p.brightness,
+                change: edit!(Adjust, p, brightness),
+            }
+            Slider {
+                label: "Contrast",
+                min: 0.,
+                max: 2.,
+                value: p.contrast,
+                change: edit!(Adjust, p, contrast),
+            }
+            Slider {
+                label: "Saturation",
+                min: 0.,
+                max: 2.,
+                value: p.saturation,
+                change: edit!(Adjust, p, saturation),
+            }
+            Slider {
+                label: "Gamma",
+                min: 0.1,
+                max: 3.,
+                value: p.gamma,
+                change: edit!(Adjust, p, gamma),
+            }
+        },
+        Step::Sharpen(p) => rsx! {
+            Slider {
+                label: "Amount",
+                min: 0.,
+                max: 3.,
+                value: p.amount,
+                change: edit!(Sharpen, p, amount),
+            }
+            Slider {
+                label: "Radius",
+                min: 0.1,
+                max: 10.,
+                value: p.sigma,
+                change: edit!(Sharpen, p, sigma),
+            }
+            Number {
+                label: "Threshold",
+                value: p.threshold as u32,
+                change: move |v: u32| {
+                    let mut s = p.clone();
+                    s.threshold = v.min(255) as u8;
+                    onchange.call(Step::Sharpen(s));
+                },
+            }
+        },
+        Step::Trim(p) => rsx! {
+            Number {
+                label: "Padding",
+                value: p.padding,
+                change: edit!(Trim, p, padding),
+            }
+            Number {
+                label: "Threshold",
+                value: p.threshold as u32,
+                change: move |v: u32| {
+                    let mut s = p.clone();
+                    s.threshold = v.min(255) as u8;
+                    onchange.call(Step::Trim(s));
+                },
+            }
+        },
+        Step::Rotate(p) => rsx! {
+            label {
+                "Clockwise"
+                select {
+                    class: "select",
+                    value: "{p.degrees.rem_euclid(360)}",
+                    onchange: {
+                        let mut p = p.clone();
+                        move |e| {
+                            p.degrees = e.value().parse().unwrap_or(90);
+                            onchange.call(Step::Rotate(p.clone()));
+                        }
+                    },
+                    for angle in [0, 90, 180, 270] {
+                        option { value: "{angle}", selected: angle == p.degrees.rem_euclid(360), "{angle}°" }
+                    }
+                }
+            }
+        },
+        Step::Flip(p) => rsx! {
+            label {
+                "Direction"
+                select {
+                    class: "select",
+                    value: "{p.axis:?}",
+                    onchange: {
+                        let mut p = p.clone();
+                        move |e| {
+                            p.axis = if e.value() == "Vertical" { Axis::Vertical } else { Axis::Horizontal };
+                            onchange.call(Step::Flip(p.clone()));
+                        }
+                    },
+                    option { selected: p.axis == Axis::Horizontal, "Horizontal" }
+                    option { selected: p.axis == Axis::Vertical, "Vertical" }
+                }
+            }
+        },
+        Step::Resize(p) => rsx! {
+            ResizeFields { p, onchange }
+        },
+        Step::Crop(p) => rsx! {
+            for (i, label) in ["Left", "Top", "Width", "Height"].into_iter().enumerate() {
+                Distance {
+                    label,
+                    value: p.rect[i],
+                    change: {
+                        let mut p = p.clone();
+                        move |v| {
+                            p.rect[i] = v;
+                            onchange.call(Step::Crop(p.clone()));
+                        }
+                    },
+                }
+            }
+        },
+        Step::Pad(mut p) => rsx! {
+            Distance { label: "Top", value: p.top, change: edit!(Pad, p, top) }
+            Distance {
+                label: "Right",
+                value: p.right,
+                change: edit!(Pad, p, right),
+            }
+            Distance {
+                label: "Bottom",
+                value: p.bottom,
+                change: edit!(Pad, p, bottom),
+            }
+            Distance { label: "Left", value: p.left, change: edit!(Pad, p, left) }
+            label {
+                "Color"
+                input {
+                    r#type: "color",
+                    value: "{p.color}",
+                    oninput: move |e| {
+                        if let Ok(c) = e.value().parse() {
+                            p.color = c;
+                            onchange.call(Step::Pad(p.clone()));
+                        }
+                    },
+                }
+            }
+        },
+        Step::Text(p) => rsx! {
+            for (i, b) in p.boxes.iter().enumerate() {
+                label {
+                    "Text"
+                    input {
+                        class: "input",
+                        value: "{b.text}",
+                        oninput: {
+                            let mut p = p.clone();
+                            move |e| {
+                                p.boxes[i].text = e.value();
+                                onchange.call(Step::Text(p.clone()));
+                            }
+                        },
+                    }
+                }
+                label {
+                    "Font"
+                    select {
+                        class: "select",
+                        value: b.fonts.first().cloned().unwrap_or_default(),
+                        onchange: {
+                            let mut p = p.clone();
+                            move |e| {
+                                p.boxes[i].fonts = vec![e.value()];
+                                onchange.call(Step::Text(p.clone()));
+                            }
+                        },
+                        option { value: "anton", "Anton" }
+                        option { value: "oswald", "Oswald" }
+                    }
+                }
+                if let FontSize::Fixed(size) = b.size {
+                    Slider {
+                        label: "Size",
+                        min: 0.01,
+                        max: 0.25,
+                        value: size,
+                        change: {
+                            let mut p = p.clone();
+                            move |v| {
+                                p.boxes[i].size = FontSize::Fixed(v);
+                                onchange.call(Step::Text(p.clone()));
+                            }
+                        },
+                    }
+                }
+            }
+        },
+        _ => rsx! { "Unknown step" },
+    };
+    rsx! {
+        div { class: "settings", {fields} }
+    }
+}
+
+#[component]
+fn Number(label: &'static str, value: u32, change: Callback<u32>) -> Element {
+    rsx! {
+        label {
+            "{label}"
+            input {
+                class: "input",
+                r#type: "number",
+                min: 0,
+                value: "{value}",
+                oninput: move |e| change.call(e.value().parse().unwrap_or_default()),
+            }
+        }
+    }
+}
+
+#[component]
+fn Distance(label: &'static str, value: Length, change: Callback<Length>) -> Element {
+    let percent = matches!(value, Length::Percent(_));
+    let n = match value {
+        Length::Percent(v) => v,
+        Length::Px(v) => v as f32,
+    };
+    let distance = move |v: f32, percent| {
+        if percent {
+            Length::Percent(v)
+        } else {
+            Length::Px(v as u32)
+        }
+    };
+    rsx! {
+        label {
+            "{label}"
+            div { class: "flex gap-1",
+                input {
+                    class: "input",
+                    r#type: "number",
+                    min: 0,
+                    value: "{n}",
+                    oninput: move |e| change.call(distance(e.value().parse().unwrap_or_default(), percent)),
+                }
+                select {
+                    class: "select unit",
+                    aria_label: "{label} unit",
+                    value: if percent { "%" } else { "px" },
+                    onchange: move |e| change.call(distance(n, e.value() == "%")),
+                    option { "px" }
+                    option { "%" }
+                }
+            }
+        }
+    }
+}
+
+#[component]
+fn ResizeFields(p: Resize, onchange: Callback<Step>) -> Element {
+    let mode = match (p.width, p.height) {
+        (Some(_), Some(_)) => "Box",
+        (Some(_), _) => "Width",
+        (_, Some(_)) => "Height",
+        _ => "Long side",
+    };
+    rsx! {
+        label {
+            "Resize by"
+            select {
+                class: "select",
+                value: mode,
+                onchange: {
+                    let mut p = p.clone();
+                    move |e| {
+                        let mode = e.value();
+                        p.width = matches!(mode.as_str(), "Box" | "Width")
+                            .then_some(p.width.unwrap_or(1024));
+                        p.height = matches!(mode.as_str(), "Box" | "Height")
+                            .then_some(p.height.unwrap_or(768));
+                        p.max_long_side = (mode == "Long side").then_some(1280);
+                        onchange.call(Step::Resize(p.clone()));
+                    }
+                },
+                for v in ["Long side", "Box", "Width", "Height"] {
+                    option { selected: mode == v, "{v}" }
+                }
+            }
+        }
+        for (label, value) in [("Width", p.width), ("Height", p.height), ("Long side", p.max_long_side)] {
+            if let Some(v) = value {
+                Number {
+                    label,
+                    value: v,
+                    change: {
+                        let mut p = p.clone();
+                        move |v| {
+                            match label {
+                                "Width" => p.width = Some(v),
+                                "Height" => p.height = Some(v),
+                                _ => p.max_long_side = Some(v),
+                            }
+                            onchange.call(Step::Resize(p.clone()));
+                        }
+                    },
+                }
+            }
+        }
+        if mode == "Box" {
+            label {
+                "Fit"
+                select {
+                    class: "select",
+                    value: "{p.fit:?}",
+                    onchange: {
+                        let mut p = p.clone();
+                        move |e| {
+                            p.fit = match e.value().as_str() {
+                                "Cover" => Fit::Cover,
+                                "Pad" => Fit::Pad,
+                                "Exact" => Fit::Exact,
+                                _ => Fit::Contain,
+                            };
+                            onchange.call(Step::Resize(p.clone()));
+                        }
+                    },
+                    for v in ["Contain", "Cover", "Exact", "Pad"] {
+                        option { selected: format!("{:?}", p.fit) == v, "{v}" }
+                    }
+                }
+            }
+        }
+        label {
+            "Allow upscale"
+            input {
+                r#type: "checkbox",
+                checked: p.allow_upscale,
+                onchange: move |_| {
+                    let mut p = p.clone();
+                    p.allow_upscale = !p.allow_upscale;
+                    onchange.call(Step::Resize(p));
+                },
+            }
+        }
+    }
+}
