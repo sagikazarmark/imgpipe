@@ -126,6 +126,60 @@ float can't tell a fraction from a pixel count).
   them.
 - Built-in encoders never write metadata (EXIF, XMP, ICC profiles).
 
+### Custom steps and JSON
+
+`Pipeline` defaults to the built-in `Step` enum. For an empty pipeline, give
+Rust the type explicitly: `let pipeline: Pipeline = Pipeline::default();`.
+Use `Pipeline<MyOp>` for your own operations or `Pipeline<ExtendedStep<MyOp>>`
+to mix them with built-ins. Only loading and saving require Serde. For example,
+with `serde` (feature `derive`) and `serde_json`:
+
+```rust
+use imgpipe::{Ctx, ExtendedStep, FrameInfo, Frames, Operation, Pipeline, Rgba8,
+              StepEffect, StepError};
+use serde::{Deserialize, Serialize};
+
+#[derive(Serialize, Deserialize)]
+#[serde(tag = "op", deny_unknown_fields)]
+enum MyOp {
+    #[serde(rename = "app.alpha")]
+    Alpha { value: u8 },
+}
+
+impl Operation for MyOp {
+    fn op(&self) -> &'static str { "app.alpha" }
+
+    fn effect(&self, input: FrameInfo) -> Result<StepEffect, StepError> {
+        Ok(StepEffect { output: input, scratch_bytes: 0 })
+    }
+
+    fn apply(&self, frames: Frames, _: &Ctx<'_>) -> Result<Frames, StepError> {
+        let Self::Alpha { value } = *self;
+        frames.map_images(|mut image| {
+            for pixel in image.data_mut().chunks_exact_mut(4) {
+                pixel[3] = value;
+            }
+            Ok(image)
+        })
+    }
+}
+
+let json = r#"{"version":1,"steps":[
+    {"op":"rotate","degrees":90}, {"op":"app.alpha","value":128}
+]}"#;
+let pipeline: Pipeline<ExtendedStep<MyOp>> = serde_json::from_str(json)?;
+let output = pipeline.run(Frames::still(Rgba8::new(2, 1)), &Ctx::new())?;
+assert_eq!(output.first().pixel(0, 1)[3], 128);
+let saved = serde_json::to_string(&pipeline)?;
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+`ExtendedStep` tries built-ins first, so use distinct `op` names. The CLI
+recognizes only built-ins. For files with outputs, use
+`config::PipelineFile<ExtendedStep<MyOp>>`; the same operations are available
+in output tails. Validation relies on `effect` to reject invalid parameters
+and give upper bounds for output size and temporary pixel memory.
+
 ### Several outputs
 
 A pipeline file's `[[outputs]]` entries are `variants::Variant`s:

@@ -65,8 +65,8 @@ libm = "0.2"
 # profiles.
 moxcms = "0.9"
 serde.workspace = true
-# Buffers fields that come before `version` in a pipeline file (see `config`).
-serde_json = "1"
+# Keep JSON fields before `version` verbatim until we know how to parse them.
+serde_json = { version = "1", features = ["raw_value"] }
 thiserror = "2"
 
 image-webp = { version = "0.2", optional = true }

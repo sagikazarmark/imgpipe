@@ -14,7 +14,7 @@ mod resize;
 mod sharpen;
 
 use crate::color::Color;
-use crate::error::{Diagnostic, StepError};
+use crate::error::StepError;
 use crate::frame::{FrameInfo, Frames};
 use crate::overlay::TextStep;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -487,10 +487,78 @@ impl Default for Sharpen {
 }
 
 /// What a step will do to the frame size, and the memory it needs.
-pub(crate) struct StepEffect {
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct StepEffect {
+    /// Upper bound on the output dimensions and frame count.
     pub output: FrameInfo,
     /// Working memory beyond the input and output frames.
     pub scratch_bytes: u64,
+}
+
+/// One operation in a [`Pipeline`](crate::Pipeline). Implement this for an
+/// application's own steps; use [`ExtendedStep`] to mix them with [`Step`].
+/// Only steps saved to or loaded from a pipeline file need Serde support.
+pub trait Operation {
+    /// Name used in diagnostics, plans and progress notifications.
+    fn op(&self) -> &'static str;
+
+    /// Optional identifier for this occurrence of the operation.
+    fn id(&self) -> Option<&str> {
+        None
+    }
+
+    /// Check parameters and predict output size and scratch space without
+    /// touching pixels. Return an error for invalid parameters or overflow.
+    /// Input dimensions can be upper bounds (e.g. after a trim). The pipeline
+    /// relies on these estimates to check limits and memory before running.
+    fn effect(&self, input: FrameInfo) -> Result<StepEffect, StepError>;
+
+    /// Apply the operation after validation. The caller must check `effect`
+    /// and the memory budget first; normally use [`Pipeline::run`](crate::Pipeline::run).
+    fn apply(&self, frames: Frames, cx: &crate::Ctx<'_>) -> Result<Frames, StepError>;
+}
+
+/// A built-in or application-defined operation, serialized as the inner step.
+/// Serde tries [`Step`] first. Give `C` a distinct `op` tag (e.g. `app.tint`)
+/// and reject unknown tags so a malformed built-in cannot match a custom step.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(untagged)]
+pub enum ExtendedStep<C> {
+    /// A built-in operation.
+    Builtin(Step),
+    /// An application-defined operation.
+    Custom(C),
+}
+
+impl<C: Operation> Operation for ExtendedStep<C> {
+    fn op(&self) -> &'static str {
+        match self {
+            Self::Builtin(s) => s.op(),
+            Self::Custom(s) => s.op(),
+        }
+    }
+
+    fn id(&self) -> Option<&str> {
+        match self {
+            Self::Builtin(s) => s.id(),
+            Self::Custom(s) => s.id(),
+        }
+    }
+
+    fn effect(&self, input: FrameInfo) -> Result<StepEffect, StepError> {
+        match self {
+            Self::Builtin(s) => s.effect(input),
+            Self::Custom(s) => s.effect(input),
+        }
+    }
+
+    fn apply(&self, frames: Frames, cx: &crate::Ctx<'_>) -> Result<Frames, StepError> {
+        match self {
+            Self::Builtin(s) => s.apply(frames, cx),
+            Self::Custom(s) => s.apply(frames, cx),
+        }
+    }
 }
 
 impl Step {
@@ -523,11 +591,20 @@ impl Step {
             Step::Text(s) => s.id.as_deref(),
         }
     }
+}
+
+impl Operation for Step {
+    fn op(&self) -> &'static str {
+        self.op()
+    }
+
+    fn id(&self) -> Option<&str> {
+        self.id()
+    }
 
     /// Checks parameters and predicts the output size. Trim depends on the
     /// pixels, so its prediction is the input size (an upper bound).
-    pub(crate) fn effect(&self, index: usize, input: FrameInfo) -> Result<StepEffect, Diagnostic> {
-        let err = |m: String| Diagnostic::step(index, self.op(), m);
+    fn effect(&self, input: FrameInfo) -> Result<StepEffect, StepError> {
         let px = input.width as u64 * input.height as u64;
         let same = |scratch_bytes| StepEffect {
             output: input,
@@ -535,7 +612,7 @@ impl Step {
         };
         match self {
             Step::Resize(p) => {
-                let plan = resize::plan(p, input.width, input.height).map_err(err)?;
+                let plan = resize::plan(p, input.width, input.height)?;
                 let (width, height) = plan.canvas.unwrap_or((plan.width, plan.height));
                 let out = FrameInfo {
                     width,
@@ -549,8 +626,7 @@ impl Step {
                 })
             }
             Step::Crop(p) => {
-                let (_, _, w, h) =
-                    geometry::crop_rect(p, input.width, input.height).map_err(err)?;
+                let (_, _, w, h) = geometry::crop_rect(p, input.width, input.height)?;
                 Ok(StepEffect {
                     output: FrameInfo {
                         width: w,
@@ -567,9 +643,9 @@ impl Step {
                     ("bottom", p.bottom),
                     ("left", p.left),
                 ] {
-                    l.check(name).map_err(err)?;
+                    l.check(name)?;
                 }
-                let (w, h, _, _) = geometry::pad_size(p, input.width, input.height).map_err(err)?;
+                let (w, h, _, _) = geometry::pad_size(p, input.width, input.height)?;
                 Ok(StepEffect {
                     output: FrameInfo {
                         width: w,
@@ -581,7 +657,7 @@ impl Step {
             }
             Step::Trim(_) => Ok(same(0)),
             Step::Rotate(p) => {
-                let quarter = geometry::quarter_turns(p.degrees).map_err(err)?;
+                let quarter = geometry::quarter_turns(p.degrees)?;
                 let (w, h) = if quarter % 2 == 1 {
                     (input.height, input.width)
                 } else {
@@ -604,33 +680,33 @@ impl Step {
                     ("saturation", p.saturation),
                 ] {
                     if !v.is_finite() || v < 0.0 {
-                        return Err(err(format!("{name} must be a finite number ≥ 0")));
+                        return Err(format!("{name} must be a finite number ≥ 0").into());
                     }
                 }
                 if !p.gamma.is_finite() || p.gamma <= 0.0 {
-                    return Err(err("gamma must be a finite number > 0".into()));
+                    return Err("gamma must be a finite number > 0".into());
                 }
                 Ok(same(0))
             }
             Step::Sharpen(p) => {
                 if !p.sigma.is_finite() || p.sigma <= 0.0 || p.sigma > 50.0 {
-                    return Err(err("sigma must be between 0 and 50".into()));
+                    return Err("sigma must be between 0 and 50".into());
                 }
                 if !p.amount.is_finite() || p.amount < 0.0 {
-                    return Err(err("amount must be a finite number ≥ 0".into()));
+                    return Err("amount must be a finite number ≥ 0".into());
                 }
                 // Linear copy, blurred copy and one blur pass buffer of one frame.
                 Ok(same(px.saturating_mul(8 * 3)))
             }
             Step::Text(p) => {
                 if !cfg!(feature = "overlay") {
-                    return Err(err(
+                    return Err(
                         "text steps need imgpipe's `overlay` feature, which this build does not have"
                             .into(),
-                    ));
+                    );
                 }
                 for (i, b) in p.boxes.iter().enumerate() {
-                    b.check().map_err(|m| err(format!("box {i}: {m}")))?;
+                    b.check().map_err(|m| format!("box {i}: {m}"))?;
                 }
                 // One box at a time is drawn into a layer of at most the frame.
                 Ok(same(px.saturating_mul(4)))
@@ -639,7 +715,7 @@ impl Step {
     }
 
     /// Runs the step. Parameters were checked by `effect`.
-    pub(crate) fn apply(&self, frames: Frames, cx: &crate::Ctx<'_>) -> Result<Frames, StepError> {
+    fn apply(&self, frames: Frames, cx: &crate::Ctx<'_>) -> Result<Frames, StepError> {
         let _ = cx;
         let result = match self {
             Step::Resize(p) => resize::apply(p, frames),
@@ -756,11 +832,11 @@ mod tests {
             frames: 1,
         };
         let overlay = cfg!(feature = "overlay");
-        match step.effect(0, info) {
+        match step.effect(info) {
             Ok(_) => assert!(overlay),
             Err(d) => {
                 assert!(!overlay, "{d}");
-                assert!(d.message.contains("`overlay` feature"), "{d}");
+                assert!(d.to_string().contains("`overlay` feature"), "{d}");
             }
         }
     }

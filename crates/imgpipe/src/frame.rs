@@ -261,9 +261,9 @@ impl Frames {
         }
     }
 
-    /// Applies `f` to every frame's image. Every result must have the same
-    /// size, which keeps the `Frames` invariant.
-    pub(crate) fn map_images<E: From<String>>(
+    /// Applies `f` to every image, preserving frame delays and loop count.
+    /// Returns an error if the resulting images are empty or differ in size.
+    pub fn map_images<E: From<String>>(
         self,
         mut f: impl FnMut(Rgba8) -> Result<Rgba8, E>,
     ) -> Result<Self, E> {
@@ -274,6 +274,9 @@ impl Frames {
             .map(|fr| {
                 let image = f(fr.image)?;
                 let s = (image.width(), image.height());
+                if s.0 == 0 || s.1 == 0 {
+                    return Err(E::from("frame came out empty".to_string()));
+                }
                 if *size.get_or_insert(s) != s {
                     return Err(E::from("frames came out with different sizes".to_string()));
                 }

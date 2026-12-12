@@ -2,7 +2,7 @@
 //!
 //! - Pixels are 8-bit sRGB with straight alpha at rest ([`Rgba8`]); filtering
 //!   steps work in 16-bit linear light with premultiplied alpha internally.
-//! - A [`Pipeline`] is an ordered list of serializable [`Step`]s, validated
+//! - A [`Pipeline`] is an ordered list of [`Operation`]s (by default [`Step`]s), validated
 //!   (sizes, memory) before it runs. Running is synchronous:
 //!   [`Pipeline::run`] returns when the last step is done.
 //! - [`decode()`] and [`Encoders`] sit outside the core; callers combine them,
@@ -67,7 +67,7 @@ pub use pipeline::{
     CancelToken, Ctx, MemoryBudget, PIPELINE_VERSION, Pipeline, Plan, Progress, ProgressFn,
     StepPlan,
 };
-pub use steps::Step;
+pub use steps::{ExtendedStep, Operation, Step, StepEffect};
 
 /// Crate version.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

@@ -47,7 +47,7 @@
 use crate::pipeline::{FieldValue, Pipeline, VersionedFields};
 use crate::steps::Step;
 use crate::variants::Variant;
-use serde::de::{MapAccess, Visitor};
+use serde::de::{DeserializeOwned, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// A pipeline file as written in TOML or JSON: `version` and `steps` (the
@@ -57,12 +57,21 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 ///
 /// Run it with `file.pipeline.run(...)`, then
 /// [`run_variants`](crate::variants::run_variants) with `&file.outputs`.
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct PipelineFile {
+#[derive(Clone, Debug, PartialEq)]
+pub struct PipelineFile<S = Step> {
     /// The version and the steps run on every input, in order.
-    pub pipeline: Pipeline,
+    pub pipeline: Pipeline<S>,
     /// Encoded outputs made from the result (`[[outputs]]`).
-    pub outputs: Vec<Variant>,
+    pub outputs: Vec<Variant<S>>,
+}
+
+impl<S> Default for PipelineFile<S> {
+    fn default() -> Self {
+        Self {
+            pipeline: Pipeline::default(),
+            outputs: Vec::new(),
+        }
+    }
 }
 
 // The file as written, for the JSON Schema; the doc comment is its description.
@@ -72,34 +81,37 @@ pub struct PipelineFile {
 #[derive(schemars::JsonSchema)]
 #[serde(deny_unknown_fields, rename = "PipelineFile")]
 #[allow(dead_code)]
-struct FileFields {
+struct FileFields<S> {
     /// File format version; see `PIPELINE_VERSION`.
     version: u16,
     /// Steps run on every input, in order.
     #[serde(default)]
-    steps: Vec<Step>,
+    steps: Vec<S>,
     /// Encoded outputs made from the result.
     #[serde(default)]
-    outputs: Vec<Variant>,
+    outputs: Vec<Variant<S>>,
 }
 
 #[cfg(feature = "schemars")]
-impl schemars::JsonSchema for PipelineFile {
+impl<S: schemars::JsonSchema> schemars::JsonSchema for PipelineFile<S> {
+    fn schema_id() -> std::borrow::Cow<'static, str> {
+        FileFields::<S>::schema_id()
+    }
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "PipelineFile".into()
     }
     fn json_schema(g: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        FileFields::json_schema(g)
+        FileFields::<S>::json_schema(g)
     }
 }
 
-impl Serialize for PipelineFile {
+impl<T: Serialize> Serialize for PipelineFile<T> {
     fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
         #[derive(Serialize)]
-        struct Fields<'a> {
+        struct Fields<'a, T> {
             version: u16,
-            steps: &'a [Step],
-            outputs: &'a [Variant],
+            steps: &'a [T],
+            outputs: &'a [Variant<T>],
         }
         Fields {
             version: self.pipeline.version,
@@ -110,7 +122,7 @@ impl Serialize for PipelineFile {
     }
 }
 
-impl<'de> Deserialize<'de> for PipelineFile {
+impl<'de, S: DeserializeOwned> Deserialize<'de> for PipelineFile<S> {
     fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
         #[derive(Deserialize)]
         #[serde(field_identifier, rename_all = "lowercase")]
@@ -119,13 +131,13 @@ impl<'de> Deserialize<'de> for PipelineFile {
             Steps,
             Outputs,
         }
-        struct FileVisitor;
-        impl<'de> Visitor<'de> for FileVisitor {
-            type Value = PipelineFile;
+        struct FileVisitor<S>(std::marker::PhantomData<S>);
+        impl<'de, S: DeserializeOwned> Visitor<'de> for FileVisitor<S> {
+            type Value = PipelineFile<S>;
             fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
                 f.write_str("a pipeline file: `version`, `steps` and `outputs`")
             }
-            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<PipelineFile, A::Error> {
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Self::Value, A::Error> {
                 let mut fields = VersionedFields::new();
                 let (mut steps, mut outputs) = (None, None);
                 let (mut seen_steps, mut seen_outputs) = (false, false);
@@ -155,7 +167,7 @@ impl<'de> Deserialize<'de> for PipelineFile {
         d.deserialize_struct(
             "PipelineFile",
             &["version", "steps", "outputs"],
-            FileVisitor,
+            FileVisitor(std::marker::PhantomData),
         )
     }
 }

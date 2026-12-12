@@ -11,7 +11,7 @@ use crate::error::Error;
 use crate::error::Result;
 use crate::frame::Frames;
 use crate::pipeline::{Ctx, Pipeline};
-use crate::steps::Step;
+use crate::steps::{Operation, Step};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// One output: optional extra steps (`tail`) from the full-resolution
@@ -22,19 +22,19 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 /// written exactly as `EncodeOptions` writes them) and `tail`, a list of
 /// steps.
 #[derive(Clone, Debug, PartialEq)]
-pub struct Variant {
+pub struct Variant<S = Step> {
     /// File name template: `{stem}` (the input's name), `{ext}` (the
     /// format's extension), `{w}` and `{h}` (the encoded size in px) and
     /// `{hash8}` (see [`content_hash`]). Substituted once: values are never
     /// expanded again, and unknown `{...}` stay as written.
     pub name: String,
     /// Steps run on the base result for this output only.
-    pub tail: Pipeline,
+    pub tail: Pipeline<S>,
     /// How to encode.
     pub encode: EncodeOptions,
 }
 
-impl Variant {
+impl<S> Variant<S> {
     /// A variant named by the template `name`, encoded with `encode`,
     /// without extra steps.
     pub fn new(name: impl Into<String>, encode: EncodeOptions) -> Self {
@@ -46,7 +46,7 @@ impl Variant {
     }
 
     /// Sets the extra steps run for this output only.
-    pub fn with_tail(mut self, steps: Vec<Step>) -> Self {
+    pub fn with_tail(mut self, steps: Vec<S>) -> Self {
         self.tail = Pipeline::new(steps);
         self
     }
@@ -60,7 +60,8 @@ impl Variant {
 #[derive(Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields, rename = "Variant")]
-struct VariantFields {
+#[serde(bound(deserialize = "S: Deserialize<'de>"))]
+struct VariantFields<S> {
     /// Template: `{stem}`, `{ext}`, `{w}`, `{h}`, `{hash8}`.
     name: String,
     /// Output format.
@@ -78,10 +79,10 @@ struct VariantFields {
     optimize: bool,
     /// Extra steps for this output, run on the full pipeline result.
     #[serde(default)]
-    tail: Vec<Step>,
+    tail: Vec<S>,
 }
 
-impl<'de> Deserialize<'de> for Variant {
+impl<'de, S: Deserialize<'de>> Deserialize<'de> for Variant<S> {
     fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
         let f = VariantFields::deserialize(d)?;
         let encode = EncodeFields {
@@ -94,15 +95,15 @@ impl<'de> Deserialize<'de> for Variant {
     }
 }
 
-impl Serialize for Variant {
+impl<T: Serialize> Serialize for Variant<T> {
     fn serialize<S: Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
         #[derive(Serialize)]
-        struct Fields<'a> {
+        struct Fields<'a, T> {
             name: &'a str,
             #[serde(flatten)]
             encode: EncodeFields,
-            #[serde(skip_serializing_if = "<[Step]>::is_empty")]
-            tail: &'a [Step],
+            #[serde(skip_serializing_if = "<[T]>::is_empty")]
+            tail: &'a [T],
         }
         Fields {
             name: &self.name,
@@ -114,12 +115,15 @@ impl Serialize for Variant {
 }
 
 #[cfg(feature = "schemars")]
-impl schemars::JsonSchema for Variant {
+impl<S: schemars::JsonSchema> schemars::JsonSchema for Variant<S> {
+    fn schema_id() -> std::borrow::Cow<'static, str> {
+        VariantFields::<S>::schema_id()
+    }
     fn schema_name() -> std::borrow::Cow<'static, str> {
         "Variant".into()
     }
     fn json_schema(g: &mut schemars::SchemaGenerator) -> schemars::Schema {
-        VariantFields::json_schema(g)
+        VariantFields::<S>::json_schema(g)
     }
 }
 
@@ -283,10 +287,10 @@ pub fn content_hash(bytes: &[u8]) -> u64 {
 
 /// Runs every variant from `base` (never from another variant) and writes
 /// the encoded results to `sink`, in order. Stops at the first error.
-pub fn run_variants(
+pub fn run_variants<S: Operation>(
     base: &Frames,
     stem: &str,
-    variants: &[Variant],
+    variants: &[Variant<S>],
     cx: &Ctx<'_>,
     encoders: &Encoders,
     sink: &mut dyn Sink,
