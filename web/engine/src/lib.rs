@@ -1,6 +1,9 @@
 //! Browser worker entry point for imgpipe.
 
 mod cache;
+#[path = "../../protocol.rs"]
+mod protocol;
+mod worker;
 
 use cache::Cache;
 use imgpipe::{
@@ -9,10 +12,8 @@ use imgpipe::{
     overlay::{FontRegistry, RasterizedText, TextBox, TextRenderer, interpolate},
 };
 use std::rc::Rc;
-use wasm_bindgen::prelude::*;
 
 /// A renderer owns exactly one source. Replacing it drops all checkpoints.
-#[wasm_bindgen]
 pub struct Renderer {
     bytes: Vec<u8>,
     cache: Cache,
@@ -20,9 +21,7 @@ pub struct Renderer {
     text: TextRenderer,
 }
 
-#[wasm_bindgen]
 impl Renderer {
-    #[wasm_bindgen(constructor)]
     pub fn new(bytes: Vec<u8>) -> Self {
         Self {
             bytes,
@@ -157,14 +156,12 @@ fn load_fonts(slot: &mut Option<FontRegistry>) -> Result<&FontRegistry, String> 
     Ok(slot.insert(fonts))
 }
 
-#[wasm_bindgen]
 pub struct TextLayer(RasterizedText);
 
-#[wasm_bindgen]
 impl TextLayer {
-    pub fn bounds(&self) -> Vec<u32> {
+    pub fn bounds(&self) -> [u32; 4] {
         let r = self.0.rect;
-        vec![r.x, r.y, r.width, r.height]
+        [r.x, r.y, r.width, r.height]
     }
 
     pub fn pixels(self) -> Vec<u8> {
@@ -173,10 +170,8 @@ impl TextLayer {
 }
 
 /// Keep one transformed frame in the worker, independent of the download format.
-#[wasm_bindgen]
 pub struct Rendered(Rc<Frames>);
 
-#[wasm_bindgen]
 impl Rendered {
     pub fn width(&self) -> u32 {
         self.0.first().width()

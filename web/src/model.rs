@@ -1,9 +1,10 @@
+use crate::{browser, protocol::Reply, worker::Client};
 use dioxus::dioxus_core::{Task, spawn_forever};
 use dioxus::html::FileData;
 use dioxus::prelude::*;
 use gloo_timers::future::TimeoutFuture;
 use imgpipe::{Pipeline, Step, config::PipelineFile};
-use serde::Deserialize;
+use std::rc::Rc;
 
 #[derive(Clone, PartialEq)]
 pub struct Row {
@@ -62,19 +63,11 @@ impl Editor {
             .eq(&pipeline.steps)
     }
 
-    pub fn export(&self) {
+    pub fn export(&self) -> Result<(), String> {
         let mut file = self.file.clone();
         file.pipeline = self.pipeline();
-        let js = document::eval(
-            r#"
-            const link = document.createElement('a');
-            link.href = URL.createObjectURL(new Blob([await dioxus.recv()], { type: 'application/json' }));
-            link.download = 'pipeline.json';
-            link.click();
-            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-        "#,
-        );
-        let _ = js.send(serde_json::to_string_pretty(&file).unwrap());
+        browser::download_pipeline(&serde_json::to_string_pretty(&file).unwrap())
+            .map_err(browser::error)
     }
 
     pub fn has_outputs(&self) -> bool {
@@ -89,17 +82,30 @@ impl Editor {
     }
 }
 
-#[derive(Deserialize)]
 pub struct Photo {
     pub url: String,
     pub width: u32,
     pub height: u32,
     pub size: u64,
-    #[serde(default)]
     pub painted: bool,
 }
 
 impl Photo {
+    pub fn from_blob(
+        blob: &web_sys::Blob,
+        width: u32,
+        height: u32,
+        painted: bool,
+    ) -> Result<Self, String> {
+        Ok(Self {
+            url: web_sys::Url::create_object_url_with_blob(blob).map_err(browser::error)?,
+            width,
+            height,
+            size: blob.size() as u64,
+            painted,
+        })
+    }
+
     pub fn details(&self) -> String {
         if self.url.is_empty() {
             return format!("{} × {} px  ·  Encoding…", self.width, self.height);
@@ -137,6 +143,7 @@ pub struct Preview {
 pub struct Source {
     pub name: String,
     pub photo: Photo,
+    pub client: Rc<Client>,
 }
 
 pub enum ImageChange {
@@ -186,47 +193,50 @@ impl Default for Preview {
     }
 }
 
-#[derive(Deserialize)]
-enum Update {
-    Preview(u32, u32),
-    Done(Photo),
-    Error(String),
-}
-
 async fn process(
-    url: &str,
-    pipeline: Option<&Pipeline>,
+    client: Rc<Client>,
+    pipeline: &Pipeline,
     format: &str,
     mut studio: Studio,
 ) -> Result<Photo, String> {
-    let mut js = document::eval(include_str!("render.js"));
-    let json = pipeline.map(|p| serde_json::to_string(p).unwrap());
-    js.send((url, json, format)).map_err(|e| e.to_string())?;
-    loop {
-        match js.recv().await.map_err(|e| e.to_string())? {
-            Update::Done(photo) => return Ok(photo),
-            Update::Error(e) => return Err(e),
-            Update::Preview(width, height) => {
-                // Authorize painting only if this job still describes the editor.
-                let accept = pipeline.is_some_and(|p| studio.matches(p, format));
-                js.send(accept).map_err(|e| e.to_string())?;
-                if accept {
-                    let mut state = studio.preview.write();
-                    if let Some(last) = &mut state.rendered {
-                        // The canvas is about to be reused. Keep the last good
-                        // blob as a fallback if encoding fails.
-                        last.photo.painted = false;
-                    }
-                    state.interim = Some(Photo {
-                        url: String::new(),
-                        width,
-                        height,
-                        size: 0,
-                        painted: true,
-                    });
-                }
+    let session = client.session()?;
+    let mut painted = false;
+    let result = session
+        .request(session.render(pipeline, format), |reply| {
+            let Reply::Pixels {
+                bounds: [_, _, width, height],
+                rgba,
+            } = reply
+            else {
+                return;
+            };
+            if !studio.matches(pipeline, format)
+                || browser::paint("lossless-preview", width, height, &rgba).is_err()
+            {
+                return;
             }
-        }
+            painted = true;
+            let mut state = studio.preview.write();
+            // Keep the last good blob as a fallback if encoding fails.
+            if let Some(last) = &mut state.rendered {
+                last.photo.painted = false;
+            }
+            state.interim = Some(Photo {
+                url: String::new(),
+                width,
+                height,
+                size: 0,
+                painted,
+            });
+        })
+        .await?;
+    match result {
+        Reply::Output {
+            width,
+            height,
+            blob,
+        } => Photo::from_blob(&blob, width, height, painted),
+        _ => Err("Missing encoded image".into()),
     }
 }
 
@@ -305,12 +315,12 @@ impl Studio {
         }
         self.error.set(None);
         let pipeline = self.editor.peek().pipeline();
-        let Some(url) = self
+        let Some(client) = self
             .preview
             .peek()
             .source
             .as_ref()
-            .map(|s| s.photo.url.clone())
+            .map(|s| s.client.clone())
         else {
             return;
         };
@@ -318,7 +328,7 @@ impl Studio {
         self.preview.write().busy = true;
         // The upload control that initiated this render may just have unmounted.
         spawn_forever(async move {
-            let result = process(&url, Some(&pipeline), &format, self).await;
+            let result = process(client, &pipeline, &format, self).await;
             let relevant = self.matches(&pipeline, &format);
             let mut preview = self.preview.write();
             preview.busy = false;
@@ -363,27 +373,22 @@ impl Studio {
                 .set(Some("Choose a PNG, JPEG or WebP image up to 32 MB.".into()));
             return;
         }
-        let name = file.name();
-        let Ok(url) = web_sys::Url::create_object_url_with_blob(blob) else {
-            return;
-        };
-        self.load(name, url);
+        self.load(file.name(), Some(blob.clone().into()));
     }
 
     pub fn sample(self) {
-        self.load("alpine-lake.jpg".into(), "/alpine-lake.jpg".into());
+        self.load("alpine-lake.jpg".into(), None);
     }
 
-    fn load(mut self, name: String, url: String) {
+    fn load(mut self, name: String, upload: Option<web_sys::Blob>) {
         self.error.set(None);
         self.preview.write().busy = true;
         spawn(async move {
-            let result = process(&url, None, "", self).await;
+            let result = browser::inspect(name, upload).await;
             self.preview.write().busy = false;
             match result {
-                Ok(photo) => self.change_image(ImageChange::Replace(Source { name, photo })),
+                Ok(source) => self.change_image(ImageChange::Replace(source)),
                 Err(e) => {
-                    let _ = web_sys::Url::revoke_object_url(&url);
                     self.resume_preview();
                     self.error.set(Some(e));
                 }
@@ -423,9 +428,6 @@ impl Studio {
     }
 
     fn apply_image(mut self, change: ImageChange) {
-        document::eval(
-            "clearTimeout(window.imgpipeIdle); window.imgpipeWorker?.terminate(); window.imgpipeWorker = null;",
-        );
         let mut preview = self.preview.write();
         preview.source = match change {
             ImageChange::Remove => None,

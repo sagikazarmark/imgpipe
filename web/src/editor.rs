@@ -96,6 +96,11 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                         class: "step-card",
                         key: "{i}-{row.step.op()}",
                         class: if row.expanded { "open" },
+                        onmounted: move |event| {
+                            if editor.peek().rows.get(i).is_some_and(|row| row.expanded) {
+                                crate::browser::reveal_step(event);
+                            }
+                        },
                         class: if !row.enabled { "muted" },
                         class: if drag() == Some(i) { "moving" },
                         class: if target() == Some(i) && drag().is_some_and(|from| from > i) { "insert-before" },
@@ -255,9 +260,7 @@ pub fn Sidebar(mut studio: Studio) -> Element {
         if picker() {
             dialog {
                 class: "chooser",
-                onmounted: move |_| {
-                    document::eval("document.querySelector('.chooser').showModal()");
-                },
+                onmounted: crate::browser::show_modal,
                 onkeydown: move |event| {
                     if event.key() == Key::Escape {
                         picker.set(false)
@@ -286,9 +289,6 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                                         editor.rows.push(Row::new(step.clone()));
                                     });
                                     picker.set(false);
-                                    document::eval(
-                                        "requestAnimationFrame(() => document.querySelector('.step-card.open')?.scrollIntoView({block:'nearest'}))",
-                                    );
                                 }
                             },
                             {step_title(&step)}

@@ -1,9 +1,14 @@
+mod browser;
 #[allow(dead_code)]
 mod components;
 mod editor;
 mod model;
 mod position;
+#[path = "../protocol.rs"]
+mod protocol;
 mod settings;
+mod viewport;
+mod worker;
 
 use components::button::Button;
 use dioxus::prelude::*;
@@ -40,9 +45,7 @@ fn App() -> Element {
                                 r#type: "file",
                                 accept: ".json,application/json",
                                 aria_label: "Import JSON",
-                                onclick: move |_| {
-                                    document::eval("document.querySelector('input[accept*=json]').value = ''");
-                                },
+                                onclick: browser::reset_file,
                                 onchange: move |event| async move {
                                     let Some(file) = event.files().into_iter().next() else { return };
                                     let result = if file.size() > 1 << 20 {
@@ -63,7 +66,9 @@ fn App() -> Element {
                             }
                         }
                         Button {
-                            onclick: move |_| studio.editor.read().export(),
+                            onclick: move |_| {
+                                if let Err(e) = studio.editor.read().export() { studio.error.set(Some(e)); }
+                            },
                             title: "Save enabled steps as a JSON pipeline",
                             icon::FileDown { size: 17 }
                             span { "Export" }
@@ -119,15 +124,20 @@ fn App() -> Element {
 #[component]
 fn Canvas(studio: Studio) -> Element {
     let mut expanded = use_signal(|| false);
+    let mut dropping = use_signal(|| None);
     let preview = studio.preview.read();
     let busy = preview.busy;
     rsx! {
         section {
             class: "panel preview",
             class: if expanded() && preview.source.is_some() { "expanded" },
-            onmounted: move |_| { document::eval(include_str!("drop.js")); },
+            "data-dropping": dropping.read().is_some().then_some(""),
+            ondragenter: move |event| browser::file_drag(event, dropping),
+            ondragover: move |event| browser::file_drag(event, dropping),
+            ondragleave: move |event| { if browser::left_preview(event) { dropping.set(None); } },
             ondrop: move |event| {
                 event.prevent_default();
+                dropping.set(None);
                 studio.upload(event.data_transfer().files());
             },
             onkeydown: move |event| {
@@ -165,7 +175,7 @@ fn Canvas(studio: Studio) -> Element {
                 class: "chooser confirm-image",
                 aria_labelledby: "confirm-title",
                 aria_describedby: "confirm-detail",
-                onmounted: move |_| { document::eval("document.querySelector('.confirm-image').showModal()"); },
+                onmounted: browser::show_modal,
                 oncancel: move |_| studio.confirm_image(false),
                 h2 { id: "confirm-title",
                     match change {
@@ -203,9 +213,7 @@ fn Upload(studio: Studio, primary: bool) -> Element {
                 disabled: studio.preview.read().busy,
                 accept: "image/jpeg,image/png,image/webp",
                 aria_label: "Upload image",
-                onclick: move |_| {
-                    document::eval("document.querySelector('input[accept*=jpeg]').value = ''");
-                },
+                onclick: browser::reset_file,
                 onchange: move |event| studio.upload(event.files()),
             }
         }
@@ -215,6 +223,7 @@ fn Upload(studio: Studio, primary: bool) -> Element {
 #[component]
 fn ImagePreview(mut studio: Studio, mut expanded: Signal<bool>) -> Element {
     let mut zoom = use_signal(|| 100);
+    let mut viewport = use_signal(|| None::<viewport::Viewport>);
     let preview = studio.preview.read();
     let Some(source) = &preview.source else {
         return rsx! {};
@@ -249,12 +258,16 @@ fn ImagePreview(mut studio: Studio, mut expanded: Signal<bool>) -> Element {
             }
             div {
                 class: "stage",
-                onmounted: move |_| {
-                    document::eval(include_str!("viewport.js"));
-                },
                 div { class: "viewport",
+                    onmounted: move |e| viewport.set(Some(viewport::Viewport::mount(e))),
+                    onresize: move |_| { if let Some(view) = viewport.write().as_mut() { view.resize(); } },
+                    onscroll: move |_| { if let Some(view) = viewport.write().as_mut() { view.scroll(); } },
+                    onpointerdown: move |e| { if let Some(view) = viewport.write().as_mut() { view.start(e); } },
+                    onpointermove: move |e| { if let Some(view) = viewport.peek().as_ref() { view.pan(e); } },
+                    onlostpointercapture: move |_| { if let Some(view) = viewport.write().as_mut() { view.stop(); } },
                     div {
                         class: "frame",
+                        onresize: move |_| { if let Some(view) = viewport.write().as_mut() { view.resize(); } },
                         style: "--zoom:{zoom}; --ratio:{shown.width}/{shown.height};",
                         canvas {
                             id: "lossless-preview",

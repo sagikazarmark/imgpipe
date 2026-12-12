@@ -10,4 +10,8 @@ crate-type = ["cdylib", "rlib"]
 [dependencies]
 imgpipe = { workspace = true, features = ["png", "jpeg", "webp", "overlay"] }
 serde_json.workspace = true
+serde.workspace = true
+serde-wasm-bindgen.workspace = true
+js-sys.workspace = true
+web-sys = { workspace = true, features = ["FileReaderSync"] }
 wasm-bindgen.workspace = true
