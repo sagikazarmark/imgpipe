@@ -16,10 +16,10 @@ wasm-bindgen = "=0.2.130"
 
 [dependencies]
 dioxus = { version = "0.7.10", features = ["web"] }
+dioxus-icons = "0.1"
 dioxus-primitives = { git = "https://github.com/DioxusLabs/components", rev = "8db95e8d6e024f3181547100ba74724db0793780", version = "0.0.1", default-features = false, features = ["router"] }
 imgpipe.workspace = true
 gloo-timers = { version = "0.3", features = ["futures"] }
-lucide-dioxus = { version = "3.63", features = ["account", "arrows", "design", "layout", "files", "math", "multimedia", "development", "security", "shapes", "text", "weather"] }
 serde_json.workspace = true
 serde = { version = "1", features = ["derive"] }
 wasm-bindgen.workspace = true

@@ -1,7 +1,7 @@
 use crate::model::Studio;
 use dioxus::prelude::*;
+use dioxus_icons::lucide as icon;
 use imgpipe::{Pipeline, Step};
-use lucide_dioxus as icon;
 
 /// A modal owns the draft until Apply. The regular preview, including its
 /// zoom, scroll position and selected view, stays mounted behind it.

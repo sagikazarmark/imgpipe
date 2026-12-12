@@ -5,12 +5,12 @@ use crate::{
     settings::Settings,
 };
 use dioxus::prelude::*;
+use dioxus_icons::lucide as icon;
 use imgpipe::{
     Step,
     overlay::{FontSize, TextBox, TextStep},
     steps::*,
 };
-use lucide_dioxus as icon;
 
 fn choices() -> Vec<Step> {
     vec![
@@ -64,6 +64,7 @@ pub fn Sidebar(mut studio: Studio) -> Element {
     let mut editor = studio.editor;
     let mut picker = use_signal(|| false);
     let mut drag = use_signal(|| None::<usize>);
+    let mut target = use_signal(|| None::<usize>);
     let mut positioning = use_signal(|| None::<usize>);
     let preview = studio.preview.read();
     let busy = preview.busy;
@@ -85,7 +86,7 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                     "Clear"
                 }
             }
-            div { class: "steps flex flex-col",
+            div { class: "steps flex flex-col", class: if drag().is_some() { "reordering" },
                 if editor.read().has_outputs() {
                     p { "Only shared steps run here. Output variants are preserved in exported JSON." }
                 }
@@ -95,21 +96,40 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                         key: "{i}-{row.step.op()}",
                         class: if row.expanded { "open" },
                         class: if !row.enabled { "muted" },
-                        ondragover: move |event| event.prevent_default(),
+                        class: if drag() == Some(i) { "moving" },
+                        class: if target() == Some(i) && drag().is_some_and(|from| from > i) { "insert-before" },
+                        class: if target() == Some(i) && drag().is_some_and(|from| from < i) { "insert-after" },
+                        ondragover: move |event| {
+                            event.prevent_default();
+                            if drag().is_some() {
+                                event.data_transfer().set_drop_effect("move");
+                                if target() != Some(i) { target.set(Some(i)); }
+                            }
+                        },
+                        ondragleave: move |_| {
+                            if target() == Some(i) { target.set(None); }
+                        },
                         ondrop: move |event| {
                             event.prevent_default();
-                            if let Some(from) = drag() {
+                            if let Some(from) = drag().filter(|&from| from != i) {
                                 studio.edit(|e| e.reorder(from, i));
                             }
                             drag.set(None);
+                            target.set(None);
                         },
                         div { class: "step-head flex items-center",
                             button {
                                 class: "grip",
                                 draggable: true,
                                 title: "Drag or use arrow keys to reorder",
-                                ondragstart: move |_| drag.set(Some(i)),
-                                ondragend: move |_| drag.set(None),
+                                ondragstart: move |event| {
+                                    event.data_transfer().set_effect_allowed("move");
+                                    drag.set(Some(i));
+                                },
+                                ondragend: move |_| {
+                                    drag.set(None);
+                                    target.set(None);
+                                },
                                 onkeydown: move |event| match event.key() {
                                     Key::ArrowUp => {
                                         event.prevent_default();
@@ -201,9 +221,7 @@ pub fn Sidebar(mut studio: Studio) -> Element {
                         Loading { class: "size-3.5" }
                         if preview.interim.is_some() { "Encoding download…" } else { "Updating preview…" }
                     } else if current {
-                        svg { width: 15, height: 15, view_box: "0 0 16 16", "aria-hidden": "true",
-                            path { d: "M3 8l3 3 7-7", stroke: "currentColor", stroke_width: 2, fill: "none" }
-                        }
+                        icon::Check { size: 15, "aria-hidden": "true" }
                         "Preview up to date"
                     } else if studio.error.read().is_some() {
                         "Preview failed"

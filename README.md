@@ -35,6 +35,9 @@ download the rendered bytes as PNG, JPEG (quality 90) or lossless WebP. Changing
 reuses the rendered pixels when available. Text steps can use the `anton` and `oswald` fonts. CLI `outputs` variants
 are preserved in exported JSON; run them with the CLI.
 
+At 100% the whole image fits in the preview. Zoom in with **+**, then drag or swipe
+to pan. Click the zoom percentage to fit the image again.
+
 Expand **Crop** or **Text** and choose **Edit on canvas** to see the image entering
 that step. Drag a box to move it, resize with its handles, or enter coordinates in
 pixels or percentages. In **Free** mode, hold Shift while resizing to keep the crop's

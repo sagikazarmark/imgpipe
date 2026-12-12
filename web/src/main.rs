@@ -7,7 +7,7 @@ mod settings;
 
 use components::button::Button;
 use dioxus::prelude::*;
-use lucide_dioxus as icon;
+use dioxus_icons::lucide as icon;
 use model::{Editor, Preview, Studio};
 
 fn main() {
@@ -121,7 +121,6 @@ fn App() -> Element {
 fn Canvas(mut studio: Studio) -> Element {
     let mut zoom = use_signal(|| 100);
     let mut expanded = use_signal(|| false);
-    let mut dragging = use_signal(|| false);
     let preview = studio.preview.read();
     let busy = preview.busy;
     let current = preview.current(&studio.editor.read());
@@ -172,29 +171,27 @@ fn Canvas(mut studio: Studio) -> Element {
             }
             div {
                 class: "stage",
-                class: if dragging() { "dropping" },
-                ondragover: move |event| {
-                    event.prevent_default();
-                    dragging.set(true);
+                onmounted: move |_| {
+                    document::eval(include_str!("viewport.js"));
                 },
-                ondragleave: move |_| dragging.set(false),
                 ondrop: move |event| {
                     event.prevent_default();
-                    dragging.set(false);
-                    zoom.set(100);
-                    studio.upload(event.data_transfer().files());
+                    let files = event.data_transfer().files();
+                    if !busy && !files.is_empty() {
+                        zoom.set(100);
+                        studio.upload(files);
+                    }
                 },
                 div { class: "viewport",
                     div {
                         class: "frame",
-                        style: "width:{zoom}%; height:{zoom}%;",
+                        style: "--zoom:{zoom}; --ratio:{shown.width}/{shown.height};",
                         canvas {
                             id: "lossless-preview",
                             class: "picture",
                             hidden: !shown.painted,
                             role: "img",
                             aria_label: "Rendered preview",
-                            style: "--ratio:{shown.width}/{shown.height};",
                         }
                         if !shown.painted {
                             img {
@@ -202,7 +199,6 @@ fn Canvas(mut studio: Studio) -> Element {
                                 draggable: false,
                                 alt: if original { "Original image" } else { "Rendered preview" },
                                 src: "{shown.url}",
-                                style: "--ratio:{shown.width}/{shown.height};",
                             }
                         }
                     }
@@ -217,7 +213,7 @@ fn Canvas(mut studio: Studio) -> Element {
                     }
                     button {
                         class: "reset-zoom",
-                        title: "Reset zoom",
+                        title: "Reset zoom to fit",
                         onclick: move |_| zoom.set(100),
                         "{zoom}%"
                     }
@@ -240,8 +236,13 @@ fn Canvas(mut studio: Studio) -> Element {
                         }
                     }
                 }
-                if dragging() {
-                    div { class: "drop-message", "Drop your image here" }
+                div { class: "drop-message",
+                    div {
+                        icon::Upload { size: 28 }
+                        if busy { "Wait for the preview to finish" }
+                        else { "Drop your image here" }
+                        small { "PNG, JPEG or WebP · Up to 32 MB" }
+                    }
                 }
             }
             div { class: "output flex items-center justify-between gap-3",
