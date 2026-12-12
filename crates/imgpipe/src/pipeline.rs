@@ -4,7 +4,7 @@ use crate::decode::Limits;
 use crate::error::{Diagnostic, Error, Result};
 use crate::frame::{FrameInfo, Frames};
 use crate::overlay::Vars;
-use crate::steps::Step;
+use crate::steps::{Operation, Step};
 use serde::de::{self, DeserializeOwned, MapAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::sync::Arc;
@@ -15,6 +15,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub const PIPELINE_VERSION: u16 = 1;
 
 /// Steps run exactly in the order written; nothing is reordered or merged.
+/// Defaults to built-in [`Step`]s. Use `Pipeline<ExtendedStep<MyOp>>` to mix
+/// them with custom operations (see [`ExtendedStep`](crate::ExtendedStep)).
 ///
 /// Deserializing checks `version` first: a file of another version is
 /// rejected as "unsupported pipeline version N", whatever its steps say
@@ -22,15 +24,15 @@ pub const PIPELINE_VERSION: u16 = 1;
 #[derive(Clone, Debug, PartialEq, Serialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
-pub struct Pipeline {
+pub struct Pipeline<S = Step> {
     /// Format version; [`PIPELINE_VERSION`] is the only one this build reads.
     pub version: u16,
     /// The steps, in order.
     #[serde(default)]
-    pub steps: Vec<Step>,
+    pub steps: Vec<S>,
 }
 
-impl Default for Pipeline {
+impl<S> Default for Pipeline<S> {
     fn default() -> Self {
         Self {
             version: PIPELINE_VERSION,
@@ -118,7 +120,7 @@ impl<T: DeserializeOwned> FieldValue<T> {
     }
 }
 
-impl<'de> Deserialize<'de> for Pipeline {
+impl<'de, S: DeserializeOwned> Deserialize<'de> for Pipeline<S> {
     fn deserialize<D: Deserializer<'de>>(d: D) -> std::result::Result<Self, D::Error> {
         #[derive(Deserialize)]
         #[serde(field_identifier, rename_all = "lowercase")]
@@ -126,16 +128,16 @@ impl<'de> Deserialize<'de> for Pipeline {
             Version,
             Steps,
         }
-        struct PipelineVisitor;
-        impl<'de> Visitor<'de> for PipelineVisitor {
-            type Value = Pipeline;
+        struct PipelineVisitor<S>(std::marker::PhantomData<S>);
+        impl<'de, S: DeserializeOwned> Visitor<'de> for PipelineVisitor<S> {
+            type Value = Pipeline<S>;
             fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
                 f.write_str("a pipeline: `version` and `steps`")
             }
             fn visit_map<A: MapAccess<'de>>(
                 self,
                 mut map: A,
-            ) -> std::result::Result<Pipeline, A::Error> {
+            ) -> std::result::Result<Self::Value, A::Error> {
                 let mut fields = VersionedFields::new();
                 let (mut steps, mut seen) = (None, false);
                 while let Some(key) = map.next_key::<Field>()? {
@@ -150,7 +152,11 @@ impl<'de> Deserialize<'de> for Pipeline {
                 })
             }
         }
-        d.deserialize_struct("Pipeline", &["version", "steps"], PipelineVisitor)
+        d.deserialize_struct(
+            "Pipeline",
+            &["version", "steps"],
+            PipelineVisitor(std::marker::PhantomData),
+        )
     }
 }
 
@@ -402,21 +408,23 @@ fn check_size(info: &FrameInfo, limits: &Limits) -> std::result::Result<(), Stri
     Ok(())
 }
 
-impl Pipeline {
+impl<S> Pipeline<S> {
     /// A pipeline of the current version.
-    pub fn new(steps: Vec<Step>) -> Self {
+    pub fn new(steps: Vec<S>) -> Self {
         Self {
             version: PIPELINE_VERSION,
             steps,
         }
     }
+}
 
+impl<S: Operation> Pipeline<S> {
     /// Checks every step and predicts sizes and peak memory for `input`.
     ///
     /// The input and every step's predicted output must be within `limits`
     /// (non-empty, at most `max_width` × `max_height`, `max_frames`,
     /// `max_total_pixels`); size arithmetic that would overflow is a problem
-    /// too. Never panics, whatever the parameters.
+    /// too. Custom operations must report conservative bounds in [`Operation::effect`].
     pub fn validate(
         &self,
         input: &FrameInfo,
@@ -435,11 +443,13 @@ impl Pipeline {
         let mut peak = input.bytes();
         let mut steps = Vec::new();
         for (i, step) in self.steps.iter().enumerate() {
-            let effect = step.effect(i, info).and_then(|effect| {
-                check_size(&effect.output, limits)
-                    .map(|()| effect)
-                    .map_err(|m| Diagnostic::step(i, step.op(), format!("output {m}")))
-            });
+            let effect = step
+                .effect(info)
+                .map_err(|e| e.to_string())
+                .and_then(|effect| {
+                    check_size(&effect.output, limits).map_err(|m| format!("output {m}"))?;
+                    Ok(effect)
+                });
             match effect {
                 Ok(effect) => {
                     let step_peak = info
@@ -455,7 +465,7 @@ impl Pipeline {
                         peak_bytes: step_peak,
                     });
                 }
-                Err(d) => problems.push(d),
+                Err(message) => problems.push(Diagnostic::step(i, step.op(), message)),
             }
         }
         if problems.is_empty() {

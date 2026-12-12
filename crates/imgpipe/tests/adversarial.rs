@@ -300,7 +300,7 @@ fn validate_never_overflows() {
     ));
 
     // The input is checked against the limits too.
-    let d = Pipeline::default()
+    let d = Pipeline::<Step>::default()
         .validate(&huge, &Limits::default())
         .unwrap_err();
     assert_eq!(d[0].step, None);
