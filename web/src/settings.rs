@@ -8,21 +8,26 @@ use imgpipe::{
 
 #[component]
 fn Slider(label: &'static str, value: f32, min: f32, max: f32, change: Callback<f32>) -> Element {
-    let percent = ((value - min) / (max - min) * 100.).clamp(0., 100.);
+    // Keep the readout live during a drag, but only commit on native change.
+    let mut draft = use_signal(|| None::<f32>);
+    let shown = draft().unwrap_or(value);
+    let percent = ((shown - min) / (max - min) * 100.).clamp(0., 100.);
     rsx! {
         label { class: "slider",
             span { "{label}" }
-            output { class: "rounded-md text-center text-xs leading-5.5 tabular-nums", "{value:.2}" }
+            output { class: "rounded-md text-center text-xs leading-5.5 tabular-nums", "{shown:.2}" }
             input {
                 class: "h-3.5 w-full appearance-none",
                 r#type: "range",
                 min,
                 max: max.max(value),
                 step: "0.01",
-                value,
+                value: shown,
                 style: "--fill:{percent}%",
                 aria_label: label,
-                oninput: move |e| {
+                oninput: move |e| draft.set(e.value().parse().ok()),
+                onchange: move |e| {
+                    draft.set(None);
                     if let Ok(v) = e.value().parse() {
                         change.call(v);
                     }
