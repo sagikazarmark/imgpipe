@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "imgpipe",
+  "account_id": "dcffc198f18f70e6570dbde82aa3338f",
   "compatibility_date": "2026-12-13",
   "observability": {
     "enabled": true,
