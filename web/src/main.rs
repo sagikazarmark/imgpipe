@@ -4,8 +4,6 @@ mod components;
 mod editor;
 mod model;
 mod position;
-#[path = "../protocol.rs"]
-mod protocol;
 mod settings;
 mod viewport;
 mod worker;
@@ -14,6 +12,9 @@ use components::button::Button;
 use dioxus::prelude::*;
 use dioxus_icons::lucide as icon;
 use model::{Editor, ImageChange, Preview, Studio};
+
+const INTER: Asset =
+    asset!("/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2");
 
 fn main() {
     dioxus::launch(App);
@@ -40,8 +41,16 @@ fn App() -> Element {
     };
 
     rsx! {
+        document::Style {
+            "@font-face {{
+                font-family: Inter;
+                font-weight: 100 900;
+                src: url('{INTER}') format('woff2');
+                font-display: swap;
+            }}"
+        }
         div { class: "studio min-h-dvh", "data-theme": if dark() { "dark" } else { "light" },
-            header { class: "border-b border-(--stroke) bg-(--surface)",
+            header { class: "border-b border-base-300 bg-base-100",
                 inert: expanded().then_some(""),
                 div { class: "shell flex items-center justify-between",
                     h1 { class: "flex items-center gap-2.5",
@@ -129,7 +138,7 @@ fn App() -> Element {
                     href: "https://github.com/sagikazarmark/imgpipe",
                     target: "_blank",
                     rel: "noopener",
-                    class: "flex items-center gap-1.5 hover:text-(--accent)",
+                    class: "flex items-center gap-1.5 hover:text-accent",
                     "GitHub"
                     icon::ArrowUpRight { size: 15 }
                 }
@@ -142,7 +151,7 @@ fn App() -> Element {
                     onmounted: browser::show_modal,
                     oncancel: move |_| cancel_import(),
                     h2 { id: "replace-title", "Replace pipeline?" }
-                    p { id: "replace-detail", class: "mt-2 mb-5 text-(--secondary) wrap-anywhere",
+                    p { id: "replace-detail", class: "mt-2 mb-5 text-secondary wrap-anywhere",
                         bdi { class: "font-semibold", "{name}" }
                         " contains {editor.rows.len()} "
                         if editor.rows.len() == 1 { "step" } else { "steps" }
@@ -155,7 +164,7 @@ fn App() -> Element {
                     div { class: "flex flex-wrap justify-end gap-2",
                         button { class: "btn", onclick: move |_| cancel_import(), "Cancel" }
                         button {
-                            class: "btn discard",
+                            class: "btn btn-error",
                             onclick: move |_| {
                                 if let Some((_, editor)) = incoming.write().take() {
                                     positioning.set(None);
@@ -205,7 +214,7 @@ fn Canvas(mut studio: Studio, mut expanded: Signal<bool>) -> Element {
                         p { "PNG, JPEG or WebP · Up to 32 MB" }
                         Upload { studio, primary: true }
                         button {
-                            class: "try-sample mx-auto mt-3.5 block text-[13px] font-[550] text-(--accent) hover:underline", disabled: busy,
+                            class: "try-sample mx-auto mt-3.5 block text-[13px] font-[550] text-accent hover:underline", disabled: busy,
                             onclick: move |_| studio.sample(),
                             "Try sample image"
                         }
@@ -245,12 +254,12 @@ fn Canvas(mut studio: Studio, mut expanded: Signal<bool>) -> Element {
                         ImageChange::Replace(_) => "Replace image?",
                     }
                 }
-                p { id: "confirm-detail", class: "mt-2 mb-5 text-(--secondary)",
+                p { id: "confirm-detail", class: "mt-2 mb-5 text-secondary",
                     "You haven’t downloaded the current result. Your pipeline will be kept."
                 }
                 div { class: "flex justify-end gap-2",
                     button { class: "btn", onclick: move |_| studio.confirm_image(false), "Cancel" }
-                    button { class: "btn discard", onclick: move |_| studio.confirm_image(true),
+                    button { class: "btn btn-error", onclick: move |_| studio.confirm_image(true),
                         match change {
                             ImageChange::Remove => "Remove image",
                             ImageChange::Replace(_) => "Replace image",
@@ -266,7 +275,7 @@ fn Canvas(mut studio: Studio, mut expanded: Signal<bool>) -> Element {
 fn Upload(studio: Studio, primary: bool) -> Element {
     rsx! {
         label {
-            class: "btn file-button", class: if primary { "primary" },
+            class: "btn file-button", class: if primary { "btn-primary" },
             title: "Choose or drop a PNG, JPEG or WebP (up to 32 MB)",
             icon::Upload { size: 17 }
             "Upload image"
@@ -424,7 +433,7 @@ fn ImagePreview(mut studio: Studio, mut expanded: Signal<bool>) -> Element {
                     }
                     if let Some(photo) = output.filter(|_| current && !preview.pending()) {
                         a {
-                            class: "btn download",
+                            class: "btn btn-neutral min-[561px]:h-[41px] min-[561px]:px-[19px]",
                             href: "{photo.url}",
                             download,
                             onclick: move |_| {
@@ -437,7 +446,7 @@ fn ImagePreview(mut studio: Studio, mut expanded: Signal<bool>) -> Element {
                         }
                     } else {
                         button {
-                            class: "btn download",
+                            class: "btn btn-neutral min-[561px]:h-[41px] min-[561px]:px-[19px]",
                             disabled: true,
                             title: "Render a preview to download",
                             icon::Download { size: 17 }

@@ -61,7 +61,9 @@ edit or toggle a step, the next render resumes after the longest matching sequen
 steps. The least recently used results are evicted first. Replacing the image or leaving
 the worker idle for a minute clears the cache.
 
-The app has its own Cargo workspace in `web/`. Inside `devenv shell`:
+The app has its own Cargo workspace in `web/` and shares the repository's root devenv.
+Run `devenv up` from the repository root to start the editor and CSS watcher.
+For release builds, run these commands from the root inside `devenv shell`:
 
 ```shell
 just web-build                         # release bundle in web/dist/public
@@ -71,14 +73,15 @@ just web-deploy                        # build and deploy after wrangler login
 ```
 
 Cloudflare Workers Static Assets serves the bundle, including the WebAssembly engine.
-Images never leave the browser. `devenv-extras` supplies Dioxus, worker-build and Wrangler;
-the static deployment needs no server-side worker script. `devenv up` builds the engine
-at startup and watches the Dioxus UI and Tailwind CSS. Restart after engine changes.
+Images never leave the browser. `devenv-extras` supplies Dioxus and Wrangler.
+Both `devenv up` and `just web-build` run `just web-prepare` to build the engine,
+install npm dependencies and generate CSS. Restart `devenv up` after engine changes.
 
 The [daisyUI components](https://github.com/sagikazarmark/dioxus-daisyui-components/tree/706c7a0916b7a6450cd90c059a7395a47672ddbc)
 in `web/src/components` were installed with `dx components add button loading`.
-The [sample photo](https://images.unsplash.com/photo-1501785888041-af3ef285b470) is from
-[Unsplash](https://unsplash.com/license). Inter, Anton and Oswald are distributed under
+The [sample photo](web/assets/alpine-lake.jfif) comes from
+[Unsplash](https://images.unsplash.com/photo-1501785888041-af3ef285b470) under the
+[Unsplash License](https://unsplash.com/license). Inter, Anton and Oswald are distributed under
 the SIL Open Font License. This software is based in part on the work of the Independent JPEG Group.
 
 ## Development

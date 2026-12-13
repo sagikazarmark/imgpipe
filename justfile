@@ -3,6 +3,8 @@ set ignore-comments
 
 set shell := ["bash", "-euo", "pipefail", "-c"]
 
+mod web
+
 wasm_target := "wasm32-unknown-unknown"
 
 # Run all CI jobs (except msrv, which needs its own toolchain: `devenv --profile msrv shell -- just msrv`).
@@ -61,27 +63,3 @@ msrv:
 # Regenerate imgpipe's golden images (natively); review the diff before committing.
 update-goldens:
     UPDATE_GOLDENS=1 cargo test -p imgpipe --features overlay --test golden --test overlay
-
-# Build the browser worker separately so image processing never blocks the UI.
-[working-directory: 'web']
-web-engine:
-    cargo build --locked -p imgpipe-engine --release --target {{ wasm_target }}
-    wasm-bindgen --target web --out-dir public/engine --out-name engine --no-typescript target/{{ wasm_target }}/release/imgpipe_engine.wasm
-
-[working-directory: 'web']
-web-prepare: web-engine
-    npm ci
-    cp -f "$IMGPIPE_SAMPLE" public/alpine-lake.jpg
-    cp ../crates/imgpipe/tests/fonts/*-OFL.txt public/
-    cp node_modules/@fontsource-variable/inter/LICENSE public/Inter-OFL.txt
-    cp node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2 public/inter.woff2
-    npm run css
-
-# Bundle the editor and its static assets for Cloudflare Workers.
-[working-directory: 'web']
-web-build: web-prepare
-    dx bundle --platform web --release --locked --out-dir dist
-
-[working-directory: 'web']
-web-deploy: web-build
-    wrangler deploy

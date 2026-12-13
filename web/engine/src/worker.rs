@@ -1,7 +1,5 @@
-use crate::{
-    Rendered, Renderer,
-    protocol::{Reply, Request},
-};
+use crate::{Rendered, Renderer};
+use imgpipe_protocol::{Reply, Request};
 use js_sys::{Array, Uint8Array, Uint8ClampedArray};
 use wasm_bindgen::prelude::*;
 use web_sys::{Blob, BlobPropertyBag, FileReaderSync, MessagePort};

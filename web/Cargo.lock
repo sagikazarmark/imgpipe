@@ -1788,11 +1788,22 @@ name = "imgpipe-engine"
 version = "0.1.0"
 dependencies = [
  "imgpipe",
+ "imgpipe-protocol",
  "js-sys",
- "serde",
  "serde-wasm-bindgen",
  "serde_json",
  "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "imgpipe-protocol"
+version = "0.1.0"
+dependencies = [
+ "imgpipe",
+ "js-sys",
+ "serde",
+ "serde-wasm-bindgen",
  "web-sys",
 ]
 
@@ -1808,8 +1819,8 @@ dependencies = [
  "gloo-events",
  "gloo-timers",
  "imgpipe",
+ "imgpipe-protocol",
  "js-sys",
- "serde",
  "serde-wasm-bindgen",
  "serde_json",
  "wasm-bindgen",

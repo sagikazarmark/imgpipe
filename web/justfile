@@ -1,0 +1,37 @@
+set default-list
+set ignore-comments
+
+set shell := ["bash", "-euo", "pipefail", "-c"]
+
+# Build the browser worker separately so image processing never blocks the UI.
+engine:
+    cargo build --locked -p imgpipe-engine --release --target wasm32-unknown-unknown
+    wasm-bindgen --target web --out-dir public/engine --out-name engine --no-typescript target/wasm32-unknown-unknown/release/imgpipe_engine.wasm
+
+css:
+    if [[ "${CI}" == "true" ]]; then npm ci; fi
+    npm run css
+
+public: engine css
+
+# Bundle the editor and its static assets for Cloudflare Workers.
+build: public
+    dx bundle --platform web --release --locked --out-dir dist
+
+deploy:
+    wrangler deploy
+
+deploy-preview pull_request commit:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    tag="$(cut -c1-7 <<<"{{ commit }}")"
+    output="$(mktemp)"
+    trap 'rm -f "$output"' EXIT
+
+    WRANGLER_OUTPUT_FILE_PATH="$output" wrangler versions upload \
+        --tag "$tag" \
+        --message "Preview for PR #{{ pull_request }} ($tag)" \
+        --preview-alias "pr-{{ pull_request }}" >&2
+
+    jq --compact-output --exit-status 'select(.type == "version-upload")' "$output"

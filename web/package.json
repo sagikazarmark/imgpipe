@@ -8,7 +8,8 @@
   "devDependencies": {
     "@fontsource-variable/inter": "^5.2.0",
     "@tailwindcss/cli": "^4.1.0",
+    "daisyui": "^5.0.0",
     "tailwindcss": "^4.1.0",
-    "daisyui": "^5.0.0"
+    "wrangler": "^4"
   }
 }

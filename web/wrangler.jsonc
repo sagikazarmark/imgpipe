@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "imgpipe",
+  "compatibility_date": "2026-12-13",
+  "observability": {
+    "enabled": true,
+  },
+  "send_metrics": false,
+  "workers_dev": true,
+  "preview_urls": true,
+  "route": {
+    "pattern": "imgpipe.skm.tools",
+    "zone_name": "skm.tools",
+    "custom_domain": true,
+  },
+  "assets": {
+    "directory": "./dist/public",
+  },
+}

@@ -1,17 +1,13 @@
 mod geometry;
 
-use crate::{
-    browser,
-    model::Studio,
-    protocol::{Reply, Request},
-    worker::Session,
-};
+use crate::{browser, model::Studio, worker::Session};
 use dioxus::dioxus_core::Task;
 use dioxus::{prelude::*, web::WebEventExt};
 use dioxus_icons::lucide as icon;
 use geometry::{Draft, Rect};
 use gloo_timers::future::TimeoutFuture;
 use imgpipe::{Pipeline, Step};
+use imgpipe_protocol::{Reply, Request};
 use std::rc::Rc;
 use wasm_bindgen::JsCast;
 
@@ -301,7 +297,7 @@ pub fn PositionEditor(
                 else { icon::Type { size: 19 } h2 { "Position text" } }
                 span { class: "position-source pl-2", if ready { "Step input · {width} × {height} px" } }
                 button { class: "btn ml-auto", id: "cancel-position", onclick: move |_| finish.call(Ok(None)), "Cancel" }
-                button { class: "btn primary", id: "apply-position", disabled: !ready, onclick: move |_| editor.apply(), "Apply" }
+                button { class: "btn btn-primary h-[39px] px-6 max-[821px]:px-3.5", id: "apply-position", disabled: !ready, onclick: move |_| editor.apply(), "Apply" }
             }
             div { class: "position-stage grid flex-1 place-items-center p-6 text-white",
                 if !ready { span { class: "loading loading-spinner" } }
