@@ -485,7 +485,10 @@ impl Studio {
             (_, Step::Adjust(_)) => 150,
             (Step::Sharpen(a), Step::Sharpen(b)) if a.threshold == b.threshold => 150,
             (Step::Text(a), Step::Text(b))
-                if a.boxes.iter().zip(&b.boxes).any(|(a, b)| a.size != b.size) =>
+                if a.boxes
+                    .iter()
+                    .zip(&b.boxes)
+                    .any(|(a, b)| a.size != b.size || a.stroke != b.stroke) =>
             {
                 150
             }
