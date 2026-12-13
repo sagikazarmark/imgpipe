@@ -6,6 +6,59 @@
     include: properties, rootcolor, scrollbar, svg, badge, button, input, loading, select, toggle;
 }
 
+@plugin "daisyui/theme" {
+    name: "light";
+    default: true;
+    --color-base-100: #fff;
+    --color-base-200: #f6f8fa;
+    --color-base-300: #e0e5ea;
+    --color-base-content: #17212f;
+    --color-field-focus: oklch(21% 0.006 285.885);
+    --color-secondary: #48566a;
+    --color-accent: #008772;
+    --color-neutral: #17212f;
+    --color-neutral-content: #fff;
+    --color-primary: #008c75;
+    --color-primary-content: #fff;
+    --color-error: #bb3446;
+    --color-error-content: #fff;
+    --radius-field: 9px;
+    --muted: #68778b;
+    --track: #e5eaef;
+    --tint: #e3f7f1;
+    --grid: #d7dfe5;
+    --error: #b12f37;
+}
+@plugin "daisyui/theme" {
+    name: "dark";
+    --color-base-100: #1a232f;
+    --color-base-200: #10161e;
+    --color-base-300: #344151;
+    --color-base-content: #eff5fc;
+    --color-field-focus: oklch(97.807% 0.029 256.847);
+    --color-secondary: #cdd9e7;
+    --color-accent: #49d9b8;
+    --color-neutral: #eff5fc;
+    --color-neutral-content: #1a232f;
+    --color-primary: #008c75;
+    --color-primary-content: #fff;
+    --color-error: #bb3446;
+    --color-error-content: #fff;
+    --radius-field: 9px;
+    --muted: #9cacc1;
+    --track: #394755;
+    --grid: #29323d;
+    --tint: #183e3c;
+    --error: #ff9ca6;
+}
+@theme {
+    --color-primary-hover: #007a67;
+    --color-primary-border: #007f6d;
+    --color-error-hover: #a42d3d;
+    --shadow-panel: 0 2px 4px #172f4705, 0 1px 2px #172f4706;
+    --shadow-primary: 0 2px 4px #018a7421;
+}
+
 @font-face {
     font-family: Inter;
     font-weight: 100 900;
@@ -14,36 +67,21 @@
 }
 
 .studio {
-    --page: #f6f8fa;
-    --surface: #fff;
-    --ink: #17212f;
-    --secondary: #48566a;
-    --muted: #68778b;
-    --stroke: #e0e5ea;
-    --track: #e5eaef;
-    --accent: #008772;
+    --page: var(--color-base-200);
+    --surface: var(--color-base-100);
+    --ink: var(--color-base-content);
+    --secondary: var(--color-secondary);
+    --stroke: var(--color-base-300);
+    --accent: var(--color-accent);
     --green: #069e84;
-    --tint: #e3f7f1;
-    --grid: #d7dfe5;
+    --add-border: color-mix(in srgb, var(--green) 50%, var(--stroke));
     --panel-pad: 22px;
     --space: clamp(18px, 2.3vw, 36px);
-    --shadow: 0 2px 4px #172f4705, 0 1px 2px #172f4706;
+    --shadow: var(--shadow-panel);
     font: 14px/1.5 Inter, system-ui, sans-serif;
     letter-spacing: -.012em;
     background: var(--page);
     color: var(--ink);
-}
-.studio[data-theme=dark] {
-    --page: #10161e;
-    --surface: #1a232f;
-    --ink: #eff5fc;
-    --secondary: #cdd9e7;
-    --muted: #9cacc1;
-    --stroke: #344151;
-    --track: #394755;
-    --grid: #29323d;
-    --accent: #49d9b8;
-    --tint: #183e3c;
 }
 .shell { width: min(1540px, 100% - var(--space) * 2); margin: auto; }
 header .shell { height: 74px; }
@@ -53,27 +91,43 @@ h2 { font-size: 18px; font-weight: 660; letter-spacing: -.03em; }
 button, select, a, .file-button, input:is([type=checkbox],[type=range],[type=color]) { cursor: pointer; }
 button:disabled, .file-button:has(:disabled) { opacity: .48; cursor: default; }
 :focus-visible, .file-button:focus-within { outline: 2px solid var(--accent); outline-offset: 3px; }
-.btn, .input, .select {
-    border: 1px solid var(--stroke);
-    background-color: var(--surface);
-    color: var(--ink);
-    height: 39px;
-    font: 550 13.5px Inter, sans-serif;
-    letter-spacing: -.01em;
-    box-shadow: var(--shadow);
-    border-radius: 9px;
-    text-shadow: none;
+/* Keep studio defaults below explicit utilities and let daisyUI supply variant colors. */
+@layer utilities {
+    :where(.btn, .input, .select) {
+        @apply h-[39px] rounded-field border border-base-300 text-[13.5px] font-[550] tracking-[-.01em] shadow-panel text-shadow-none;
+        line-height: normal;
+    }
+    :where(.input, .select) {
+        @apply bg-base-100 text-base-content;
+    }
+    :where(.input, .select):is(:focus, :focus-within, :open) {
+        --input-color: var(--color-field-focus);
+    }
+    :where(.btn) {
+        @apply gap-2 px-[15px] py-0;
+        background-color: var(--btn-color, var(--color-base-100));
+        color: var(--btn-fg);
+    }
+    :where(.btn:hover) {
+        @apply bg-base-200 text-accent;
+    }
+    @media (max-width: 560px) {
+        :where(.btn) { @apply h-9 gap-[5px] px-[9px] text-[12px]; }
+    }
+    :where(.btn-primary, .btn-neutral, .btn-error) { @apply bg-none; }
+    :where(.btn-primary) {
+        @apply h-[46px] border-primary-border text-[14px] font-[620] shadow-primary;
+    }
+    :where(.btn-primary:hover) { @apply bg-primary-hover text-primary-content; }
+    :where(.btn-neutral, .btn-error) { @apply border-transparent; }
+    :where(.btn-neutral:hover) { @apply bg-neutral text-neutral-content opacity-[.88]; }
+    :where(.btn-error:hover) { @apply bg-error-hover text-error-content; }
 }
-.btn { padding: 0 15px; gap: 8px; }
 nav span + span { margin-left: -5px; }
 .file-button { position: relative; overflow: hidden; }
 .file-button input { opacity: 0; cursor: pointer; position: absolute; inset: 0; width: 100%; }
 .tool { color: var(--secondary); display: grid; place-items: center; width: 32px; height: 32px; border-radius: 7px; flex-shrink: 0; }
-.tool:hover, .chooser .step-name:hover, .btn:hover { background-color: var(--page); color: var(--accent); }
-.btn.primary { height: 46px; font-size: 14px; font-weight: 620; background: #008c75; color: white; border-color: #007f6d; box-shadow: 0 2px 4px #018a7421; }
-.btn.primary:hover { background: #007a67; }
-.btn.download { height: 41px; background: var(--ink); color: var(--surface); border-color: transparent; padding: 0 19px; }
-.btn.download:hover { opacity: .88; }
+.tool:hover, .chooser .step-name:hover { background-color: var(--page); color: var(--accent); }
 
 main.shell {
     grid-template-columns: clamp(335px, 28vw, 400px) minmax(0, 1fr);
@@ -138,8 +192,6 @@ footer a { font-weight: 550; }
 .settings label + label { margin-top: 14px; }
 .settings .select, .settings .input { height: 33px; width: 128px; padding-left: 9px; font-size: 13px; }
 .settings .unit { width: 61px; }
-.step-card { --error: #b12f37; }
-[data-theme=dark] .step-card { --error: #ff9ca6; }
 .settings .input[aria-invalid=true] { border-color: var(--error); }
 .field-error { color: var(--error); font-size: 12.5px; }
 .settings .slider { row-gap: 6px; }
@@ -149,19 +201,14 @@ footer a { font-weight: 550; }
 }
 .slider input::-webkit-slider-thumb { appearance: none; height: 14px; width: 14px; background: white; border-radius: 100%; border: 2px solid var(--green); box-shadow: 0 1px 3px #253c4626; }
 .slider input::-moz-range-thumb { height: 11px; width: 11px; background: white; border-radius: 100%; border: 2px solid var(--green); }
-.btn.add { color: var(--accent); box-shadow: none; border: 1.5px dashed color-mix(in srgb, var(--green) 50%, var(--stroke)); height: 45px; }
-.btn.add:hover { background: var(--tint); }
 .run { padding: 18px var(--panel-pad); border-top: 1px solid var(--stroke); }
 .auto-preview .toggle { margin: 0; }
 .preview-status { color: var(--muted); font-size: 12.5px; margin-top: 5px; min-height: 19px; }
 .preview-status svg, .preview-status .loading { color: var(--accent); }
 .chooser { background: var(--surface); color: var(--ink); padding: 20px; margin: auto; border: 1px solid var(--stroke); border-radius: 15px; width: min(390px,94%); }
 .chooser::backdrop { background: #0e1c3080; }
-.btn.discard { color: white; background: #bb3446; border-color: transparent; }
-.btn.discard:hover { background: #a42d3d; }
 
 /* Direct manipulation of the image going into a step. */
-.edit-position .btn { background: var(--tint); color: var(--accent); height: 35px; border: 0; }
 .position-editor {
     background: var(--surface);
     color: var(--ink);
@@ -175,7 +222,6 @@ footer a { font-weight: 550; }
 .position-editor[open] { display: flex; flex-direction: column; }
 .position-editor::backdrop { background: #0e1c308f; }
 .position-bar { padding: 14px 20px; }
-.position-bar .primary { height: 39px; padding-inline: 24px; }
 .position-bar svg { color: var(--accent); }
 .position-source, .position-hint { color: var(--muted); font-size: 13px; }
 .position-stage {
@@ -220,7 +266,6 @@ footer a { font-weight: 550; }
     .position-editor { max-width: none; max-height: none; width: 100vw; height: 100dvh; border-radius: 0; }
     .position-bar { padding: 10px; }
     .position-bar h2 { font-size: 15px; }
-    .position-bar .primary { padding-inline: 14px; }
     .position-stage { padding: 12px; }
 }
 
@@ -315,7 +360,6 @@ footer a { font-weight: 550; }
     h1 img { width: 28px; }
     nav .separator, footer a, .source .thumb { display: none; }
     header nav, header h1 { gap: 5px; }
-    .btn, .btn.download { height: 36px; padding: 0 9px; gap: 5px; font-size: 12px; }
     .source p, footer.shell { font-size: 11px; }
     .source h2 { font-size: 13px; }
     .output { padding: 10px; flex-wrap: wrap; justify-content: center; }

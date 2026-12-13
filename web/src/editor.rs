@@ -1,5 +1,8 @@
 use crate::{
-    components::{button::Button, loading::Loading},
+    components::{
+        button::{Button, ButtonColor},
+        loading::Loading,
+    },
     model::{Row, Studio},
     position::PositionEditor,
     settings::Settings,
@@ -221,7 +224,7 @@ pub fn Sidebar(
                             if matches!(&row.step, Step::Crop(_)) || matches!(&row.step, Step::Text(t) if !t.boxes.is_empty()) {
                                 div { class: "edit-position px-4 pb-3.5",
                                     Button {
-                                        class: "w-full",
+                                        class: "h-[35px] w-full border-0 bg-none bg-(--tint) text-accent",
                                         disabled: importing || empty || preview.pending() || invalid.is_some_and(|first| first <= i),
                                         onclick: move |_| positioning.set(Some(editor.peek().rows[i].id)),
                                         icon::Scan { size: 16 } "Edit on canvas"
@@ -248,7 +251,9 @@ pub fn Sidebar(
                         }
                     }
                 }
-                Button { class: "add w-full", onclick: move |_| picker.set(true),
+                Button {
+                    class: "add h-[45px] w-full border-[1.5px] border-dashed border-(--add-border) text-accent shadow-none hover:bg-none hover:bg-(--tint)",
+                    onclick: move |_| picker.set(true),
                     icon::Plus { size: 18 }
                     "Add step"
                 }
@@ -281,7 +286,8 @@ pub fn Sidebar(
                 }
                 if !empty && (!preview.auto || (!current && !preview.pending())) {
                     Button {
-                        class: "primary mt-3 w-full", disabled: busy || current || invalid.is_some(),
+                        color: ButtonColor::Primary,
+                        class: "mt-3 w-full", disabled: busy || current || invalid.is_some(),
                         onclick: move |_| studio.render(),
                         icon::Play { size: 16, fill: "currentColor" } "Render preview"
                     }
@@ -324,7 +330,7 @@ pub fn Sidebar(
                 div { class: "grid grid-cols-3 gap-2",
                     for step in choices() {
                         button {
-                            class: "step-name flex flex-col items-center gap-2 rounded-lg border border-(--stroke) py-3 font-semibold",
+                            class: "step-name flex flex-col items-center gap-2 rounded-lg border border-base-300 py-3 font-semibold",
                             onclick: {
                                 let step = step.clone();
                                 move |_| {
