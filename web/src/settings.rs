@@ -1,6 +1,10 @@
 use crate::model::{Row, SizeInput};
 use dioxus::prelude::*;
-use imgpipe::{Step, overlay::FontSize, steps::*};
+use imgpipe::{
+    Color, Step,
+    overlay::{FontSize, Stroke},
+    steps::*,
+};
 
 #[component]
 fn Slider(label: &'static str, value: f32, min: f32, max: f32, change: Callback<f32>) -> Element {
@@ -192,7 +196,7 @@ pub fn Settings(
                 }
             }
         },
-        Step::Pad(mut p) => rsx! {
+        Step::Pad(p) => rsx! {
             Distance { label: "Top", value: p.top, change: edit!(Pad, p, top) }
             Distance {
                 label: "Right",
@@ -205,19 +209,7 @@ pub fn Settings(
                 change: edit!(Pad, p, bottom),
             }
             Distance { label: "Left", value: p.left, change: edit!(Pad, p, left) }
-            label {
-                "Color"
-                input {
-                    r#type: "color",
-                    value: p.color.to_string()[..7].to_owned(),
-                    oninput: move |e| {
-                        if let Ok(c) = e.value().parse::<imgpipe::Color>() {
-                            p.color.0[..3].copy_from_slice(&c.0[..3]);
-                            onchange.call(Step::Pad(p.clone()));
-                        }
-                    },
-                }
-            }
+            ColorField { label: "Color", value: p.color, change: edit!(Pad, p, color) }
         },
         Step::Text(p) => rsx! {
             for (i, b) in p.boxes.iter().enumerate() {
@@ -266,12 +258,79 @@ pub fn Settings(
                         },
                     }
                 }
+                StrokeFields {
+                    stroke: b.stroke,
+                    change: {
+                        let mut p = p.clone();
+                        move |stroke| {
+                            p.boxes[i].stroke = stroke;
+                            onchange.call(Step::Text(p.clone()));
+                        }
+                    },
+                }
             }
         },
         _ => rsx! { "Unknown step" },
     };
     rsx! {
         div { class: "settings", {fields} }
+    }
+}
+
+#[component]
+fn ColorField(label: &'static str, value: Color, change: Callback<Color>) -> Element {
+    rsx! {
+        label {
+            "{label}"
+            input {
+                r#type: "color",
+                value: value.to_string()[..7].to_owned(),
+                oninput: move |e| {
+                    if let Some(mut color) = Color::parse(&e.value()) {
+                        // The native picker edits RGB only. Keep any imported alpha.
+                        color.0[3] = value.0[3];
+                        change.call(color);
+                    }
+                },
+            }
+        }
+    }
+}
+
+#[component]
+fn StrokeFields(stroke: Option<Stroke>, change: Callback<Option<Stroke>>) -> Element {
+    let mut previous = use_signal(|| Stroke::new(Color::BLACK, 0.08));
+    rsx! {
+        label {
+            "Stroke"
+            input {
+                class: "toggle toggle-sm",
+                r#type: "checkbox",
+                checked: stroke.is_some(),
+                onchange: move |_| {
+                    if let Some(s) = stroke {
+                        previous.set(s);
+                        change.call(None);
+                    } else {
+                        change.call(Some(previous()));
+                    }
+                },
+            }
+        }
+        if let Some(s) = stroke {
+            ColorField {
+                label: "Stroke color",
+                value: s.color,
+                change: move |color| change.call(Some(Stroke { color, ..s })),
+            }
+            Slider {
+                label: "Stroke width (% of font size)",
+                min: 0.,
+                max: 50.,
+                value: s.width * 100.,
+                change: move |percent| change.call(Some(Stroke::new(s.color, percent / 100.))),
+            }
+        }
     }
 }
 
