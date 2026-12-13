@@ -4,8 +4,6 @@ mod components;
 mod editor;
 mod model;
 mod position;
-#[path = "../protocol.rs"]
-mod protocol;
 mod settings;
 mod viewport;
 mod worker;

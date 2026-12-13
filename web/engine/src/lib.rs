@@ -1,8 +1,6 @@
 //! Browser worker entry point for imgpipe.
 
 mod cache;
-#[path = "../../protocol.rs"]
-mod protocol;
 mod worker;
 
 use cache::Cache;
@@ -34,7 +32,7 @@ impl Renderer {
     pub fn render(&mut self, pipeline: &str) -> Result<Rendered, String> {
         let pipeline =
             Rc::new(serde_json::from_str::<Pipeline>(pipeline).map_err(|e| e.to_string())?);
-        let limits = protocol::image_limits();
+        let limits = imgpipe_protocol::image_limits();
         let budget = MemoryBudget::bytes(512 << 20);
         let (input, start, mut frames) = if let Some(hit) = self.cache.longest(&pipeline.steps) {
             if hit.count == pipeline.steps.len() {
@@ -131,7 +129,7 @@ impl Renderer {
             return Ok(bytes.to_vec());
         }
         let bytes = Encoders::builtin()
-            .encode_with_limits(&rendered.0, &options, &protocol::image_limits())
+            .encode_with_limits(&rendered.0, &options, &imgpipe_protocol::image_limits())
             .map_err(|e| e.to_string())?;
         self.cache
             .remember_encoding(&rendered.0, options.format, &bytes);

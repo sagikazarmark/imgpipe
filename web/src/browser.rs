@@ -179,7 +179,7 @@ pub async fn inspect(name: String, upload: Option<Blob>) -> Result<Source, Strin
         .unchecked_into::<ImageBitmap>();
     let (width, height) = (bitmap.width(), bitmap.height());
     bitmap.close();
-    let limits = crate::protocol::image_limits();
+    let limits = imgpipe_protocol::image_limits();
     if width > limits.max_width || height > limits.max_height {
         return Err(format!(
             "Choose an image no wider than {} px or taller than {} px.",

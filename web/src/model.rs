@@ -1,4 +1,4 @@
-use crate::{browser, protocol::Reply, worker::Client};
+use crate::{browser, worker::Client};
 use dioxus::dioxus_core::{Task, spawn_forever};
 use dioxus::html::FileData;
 use dioxus::prelude::*;
@@ -8,6 +8,7 @@ use imgpipe::{
     config::PipelineFile,
     steps::{Fit, Length},
 };
+use imgpipe_protocol::Reply;
 use std::{
     rc::Rc,
     sync::atomic::{AtomicUsize, Ordering},
@@ -98,7 +99,7 @@ impl Editor {
     pub fn import(text: &str) -> Result<Self, String> {
         let mut file: PipelineFile = PipelineFile::parse_with_limits(
             text,
-            &crate::protocol::image_limits(),
+            &imgpipe_protocol::image_limits(),
             serde_json::from_str,
         )
         .map_err(|e| format!("Invalid pipeline: {e}"))?;

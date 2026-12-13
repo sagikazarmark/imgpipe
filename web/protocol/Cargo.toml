@@ -1,0 +1,12 @@
+[package]
+name = "imgpipe-protocol"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+imgpipe.workspace = true
+js-sys.workspace = true
+serde.workspace = true
+serde-wasm-bindgen.workspace = true
+web-sys.workspace = true

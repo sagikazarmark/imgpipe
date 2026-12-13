@@ -1,17 +1,13 @@
 mod geometry;
 
-use crate::{
-    browser,
-    model::Studio,
-    protocol::{Reply, Request},
-    worker::Session,
-};
+use crate::{browser, model::Studio, worker::Session};
 use dioxus::dioxus_core::Task;
 use dioxus::{prelude::*, web::WebEventExt};
 use dioxus_icons::lucide as icon;
 use geometry::{Draft, Rect};
 use gloo_timers::future::TimeoutFuture;
 use imgpipe::{Pipeline, Step};
+use imgpipe_protocol::{Reply, Request};
 use std::rc::Rc;
 use wasm_bindgen::JsCast;
 

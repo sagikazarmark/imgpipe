@@ -1,5 +1,6 @@
 //! Structured-clone messages shared by the UI and worker WASM modules.
 //! Preserve browser objects directly; never serialize image bytes through JSON.
+
 use js_sys::Uint8ClampedArray;
 use serde::{Deserialize, Serialize};
 use web_sys::Blob;

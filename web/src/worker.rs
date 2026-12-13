@@ -1,14 +1,12 @@
 //! One warm worker per open image. A render or position dialog holds a session;
 //! dropping the last session starts the idle timeout, dropping the source terminates it.
-use crate::{
-    browser::error,
-    protocol::{Reply, Request},
-};
+use crate::browser::error;
 use futures_channel::mpsc;
 use futures_util::StreamExt;
 use gloo_events::EventListener;
 use gloo_timers::callback::Timeout;
 use imgpipe::Pipeline;
+use imgpipe_protocol::{Reply, Request};
 use js_sys::Array;
 use std::{
     cell::{Cell, RefCell},
