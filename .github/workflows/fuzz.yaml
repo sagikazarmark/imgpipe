@@ -1,7 +1,7 @@
 name: Fuzz
 on:
   schedule:
-    - cron: '27 2 * * *'
+    - cron: "27 2 * * *"
   workflow_dispatch:
 
 permissions:
@@ -9,17 +9,30 @@ permissions:
 
 jobs:
   regression:
+    name: Regression
     runs-on: ubuntu-latest
     timeout-minutes: 30
+
     strategy:
       fail-fast: false
       matrix:
         target: [decode, pipeline]
+
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: rustup toolchain install nightly --profile minimal
-      - run: cargo install cargo-fuzz --locked
-      - run: cargo run --locked --manifest-path fuzz/Cargo.toml --example seeds
-      - run: cargo +nightly fuzz run ${{ matrix.target }} -- -dict=fuzz/${{ matrix.target }}.dict -max_total_time=300 -max_len=262144
+
+      - name: Set up devenv
+        uses: sagikazarmark/setup-devenv@c36f9e57ca50ee1a6dad1a05a1a684e321f8096a # v0.3.0
+
+      - name: "foo"
+        run: devenv shell -- cargo run --locked --manifest-path fuzz/Cargo.toml --example seeds
+
+      - name: "foo"
+        run: |
+          devenv \
+            -O languages.rust.channel:string "nightly" \
+            -O languages.rust.version:string "latest" \
+          shell -- cargo fuzz run ${{ matrix.target }} -- -dict=fuzz/${{ matrix.target }}.dict -max_total_time=300 -max_len=262144

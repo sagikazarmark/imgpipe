@@ -9,6 +9,9 @@ use web_sys::{
     Blob, CanvasRenderingContext2d, HtmlCanvasElement, ImageBitmap, ImageData, Response, Url,
 };
 
+// Keep the JPEG's .jfif extension so dx copies the input without recompressing it.
+const SAMPLE: Asset = asset!("/assets/alpine-lake.jfif");
+
 pub fn error(e: JsValue) -> String {
     e.as_string()
         .or_else(|| e.dyn_ref::<js_sys::Error>().map(|e| e.message().into()))
@@ -160,7 +163,7 @@ pub async fn inspect(name: String, upload: Option<Blob>) -> Result<Source, Strin
     let blob = match upload {
         Some(blob) => blob,
         None => {
-            let response = JsFuture::from(window.fetch_with_str("/alpine-lake.jpg"))
+            let response = JsFuture::from(window.fetch_with_str(&SAMPLE.to_string()))
                 .await
                 .map_err(error)?
                 .unchecked_into::<Response>();

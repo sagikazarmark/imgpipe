@@ -13,6 +13,9 @@ use dioxus::prelude::*;
 use dioxus_icons::lucide as icon;
 use model::{Editor, ImageChange, Preview, Studio};
 
+const INTER: Asset =
+    asset!("/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2");
+
 fn main() {
     dioxus::launch(App);
 }
@@ -38,6 +41,14 @@ fn App() -> Element {
     };
 
     rsx! {
+        document::Style {
+            "@font-face {{
+                font-family: Inter;
+                font-weight: 100 900;
+                src: url('{INTER}') format('woff2');
+                font-display: swap;
+            }}"
+        }
         div { class: "studio min-h-dvh", "data-theme": if dark() { "dark" } else { "light" },
             header { class: "border-b border-base-300 bg-base-100",
                 inert: expanded().then_some(""),

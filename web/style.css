@@ -52,18 +52,12 @@
     --error: #ff9ca6;
 }
 @theme {
+    --font-sans: Inter, system-ui, sans-serif;
     --color-primary-hover: #007a67;
     --color-primary-border: #007f6d;
     --color-error-hover: #a42d3d;
     --shadow-panel: 0 2px 4px #172f4705, 0 1px 2px #172f4706;
     --shadow-primary: 0 2px 4px #018a7421;
-}
-
-@font-face {
-    font-family: Inter;
-    font-weight: 100 900;
-    src: url(/inter.woff2) format("woff2");
-    font-display: swap;
 }
 
 .studio {
@@ -78,7 +72,7 @@
     --panel-pad: 22px;
     --space: clamp(18px, 2.3vw, 36px);
     --shadow: var(--shadow-panel);
-    font: 14px/1.5 Inter, system-ui, sans-serif;
+    font: 14px/1.5 var(--font-sans);
     letter-spacing: -.012em;
     background: var(--page);
     color: var(--ink);
