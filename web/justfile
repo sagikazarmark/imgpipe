@@ -9,6 +9,7 @@ engine:
     wasm-bindgen --target web --out-dir public/engine --out-name engine --no-typescript target/wasm32-unknown-unknown/release/imgpipe_engine.wasm
 
 css:
+    if [[ "${CI}" == "true" ]]; then npm ci; fi
     npm run css
 
 public: engine css
