@@ -362,6 +362,17 @@ impl Encoders {
     /// [`Error::Unsupported`] when none does, [`Error::Encode`] for an image
     /// with no pixels.
     pub fn encode(&self, frames: &Frames, opts: &EncodeOptions) -> Result<Vec<u8>> {
+        self.encode_with_limits(frames, opts, &crate::Limits::default())
+    }
+
+    /// Enforce output dimensions, frame count and total pixels before invoking
+    /// any encoder (including platform encoders).
+    pub fn encode_with_limits(
+        &self,
+        frames: &Frames,
+        opts: &EncodeOptions,
+        limits: &crate::Limits,
+    ) -> Result<Vec<u8>> {
         let encoder = self.find(opts).ok_or_else(|| {
             let kind = if opts.lossless { "lossless" } else { "lossy" };
             let hint = match (opts.format, opts.lossless) {
@@ -382,6 +393,8 @@ impl Encoders {
                 info.width, info.height
             )));
         }
+        crate::pipeline::check_size(&info, &limits.for_size(limits.max_encode_size))
+            .map_err(Error::Limit)?;
         encoder.encode(frames, opts)
     }
 }

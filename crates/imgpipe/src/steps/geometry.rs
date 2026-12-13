@@ -8,8 +8,14 @@ pub(super) fn crop_rect(p: &Crop, w: u32, h: u32) -> Result<(u32, u32, u32, u32)
         l.check(name)?;
     }
     let [x, y, cw, ch] = p.rect;
-    let (x, y) = (x.resolve(w), y.resolve(h));
     let (cw, ch) = (cw.resolve(w), ch.resolve(h));
+    let (x, y) = if let Some(gravity) = p.gravity {
+        gravity.check()?;
+        let [left, top] = gravity.origin([w, h], [cw.into(), ch.into()]);
+        (left as u32, top as u32)
+    } else {
+        (x.resolve(w), y.resolve(h))
+    };
     if x >= w || y >= h {
         return Err(format!(
             "crop origin ({x}, {y}) is outside the {w}x{h} image"

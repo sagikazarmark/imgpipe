@@ -63,6 +63,8 @@
     rust = {
       enable = true;
       channel = "stable";
+      # Rust 1.95–1.98 miscompile wasm SIMD U8x4 alpha division (rust#157456).
+      version = lib.mkDefault "1.100.0";
       targets = [ "wasm32-unknown-unknown" ];
     };
   };

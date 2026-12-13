@@ -83,7 +83,7 @@ pub enum Error {
     #[error("encode: {0}")]
     Encode(String),
 
-    /// The input exceeds the decode [`Limits`](crate::Limits). (A pipeline
+    /// Input, configuration or encoded dimensions exceed [`Limits`](crate::Limits). (A pipeline
     /// whose steps would exceed them fails validation instead:
     /// [`Error::Invalid`].)
     #[error("limit exceeded: {0}")]

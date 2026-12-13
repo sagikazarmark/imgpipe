@@ -197,6 +197,7 @@ fn predicted_peak_memory_covers_every_step() {
         (
             "crop",
             vec![Step::Crop(Crop {
+                gravity: None,
                 id: None,
                 rect: [
                     Length::Px(10),

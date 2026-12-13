@@ -157,6 +157,18 @@ pub fn Settings(
             ResizeFields { p, id: row.id, invalid: row.invalid_sizes, onchange, onsize }
         },
         Step::Crop(p) => rsx! {
+            Placement {
+                gravity: p.gravity, offsets: true,
+                change: {
+                    let mut p=p.clone();
+                    move |gravity| {
+                        p.gravity=gravity;
+                        if gravity.is_some() {p.rect[..2].fill(Length::Px(0));}
+                        onchange.call(Step::Crop(p.clone()));
+                    }
+                }
+            }
+            if p.gravity.is_none() {
             for (i, label) in ["Left", "Top"].into_iter().enumerate() {
                 Distance {
                     label,
@@ -169,6 +181,7 @@ pub fn Settings(
                         }
                     },
                 }
+            }
             }
             for (field, label) in ["Width", "Height"].into_iter().enumerate() {
                 CropSize {
@@ -364,6 +377,56 @@ fn CropSize(
 }
 
 #[component]
+fn Placement(
+    gravity: Option<Gravity>,
+    offsets: bool,
+    change: Callback<Option<Gravity>>,
+) -> Element {
+    use Gravity::*;
+    let choices = [
+        ("Top left", NorthWest),
+        ("Top", North),
+        ("Top right", NorthEast),
+        ("Left", West),
+        ("Center", Center),
+        ("Right", East),
+        ("Bottom left", SouthWest),
+        ("Bottom", South),
+        ("Bottom right", SouthEast),
+    ];
+    let selected = match gravity {
+        None if offsets => "Offsets",
+        Some(Focal { .. }) => "Focal point",
+        _ => choices
+            .iter()
+            .find(|(_, g)| *g == gravity.unwrap_or_default())
+            .map_or("Center", |(label, _)| label),
+    };
+    rsx! {
+        label {
+            "Position"
+            select {
+                class: "select", value: selected,
+                onchange: move |e| {
+                    let value=e.value();
+                    change.call(match value.as_str() {
+                        "Focal point" => Some(Focal{x:50.,y:50.}),
+                        _ => choices.into_iter().find(|(label,_)| *label==value).map(|(_,g)|g),
+                    });
+                },
+                if offsets {option {selected: selected=="Offsets", "Offsets"}}
+                for (label,_) in choices {option {selected: selected==label, "{label}"}}
+                option {selected: selected=="Focal point", "Focal point"}
+            }
+        }
+        if let Some(Focal{x,y})=gravity {
+            Slider {label:"Horizontal (%)", min:0.,max:100.,value:x,change:move |x|change.call(Some(Focal{x,y}))}
+            Slider {label:"Vertical (%)", min:0.,max:100.,value:y,change:move |y|change.call(Some(Focal{x,y}))}
+        }
+    }
+}
+
+#[component]
 fn ResizeFields(
     p: Resize,
     id: usize,
@@ -397,6 +460,7 @@ fn ResizeFields(
                             .then_some(p.max_long_side.unwrap_or(1280));
                         if mode != "Box" {
                             p.fit = Fit::Contain;
+                            p.gravity = None;
                         }
                         onchange.call(Step::Resize(p.clone()));
                     }
@@ -452,12 +516,22 @@ fn ResizeFields(
                                 "Exact" => Fit::Exact,
                                 _ => Fit::Contain,
                             };
+                            if !matches!(p.fit, Fit::Cover | Fit::Pad) {p.gravity=None;}
                             onchange.call(Step::Resize(p.clone()));
                         }
                     },
                     for v in ["Contain", "Cover", "Exact", "Pad"] {
                         option { selected: format!("{:?}", p.fit) == v, "{v}" }
                     }
+                }
+            }
+        }
+        if matches!(p.fit, Fit::Cover | Fit::Pad) {
+            Placement {
+                gravity:p.gravity, offsets:false,
+                change: {
+                    let mut p=p.clone();
+                    move |g| {p.gravity=g; onchange.call(Step::Resize(p.clone()));}
                 }
             }
         }

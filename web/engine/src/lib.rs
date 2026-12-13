@@ -35,14 +35,20 @@ impl Renderer {
         let pipeline =
             Rc::new(serde_json::from_str::<Pipeline>(pipeline).map_err(|e| e.to_string())?);
         let limits = protocol::image_limits();
+        let budget = MemoryBudget::bytes(512 << 20);
         let (input, start, mut frames) = if let Some(hit) = self.cache.longest(&pipeline.steps) {
             if hit.count == pipeline.steps.len() {
                 return Ok(Rendered(hit.frames.clone()));
             }
             (hit.input, hit.count, hit.frames.clone())
         } else {
-            let decoded = decode(&self.bytes, &DecodeOptions::default().with_limits(limits))
-                .map_err(|e| format!("Cannot open image: {e}"))?;
+            let decoded = decode(
+                &self.bytes,
+                &DecodeOptions::default()
+                    .with_limits(limits)
+                    .with_budget(budget),
+            )
+            .map_err(|e| format!("Cannot open image: {e}"))?;
             let input = decoded.info();
             let frames = Rc::new(decoded);
             self.cache.insert(input, &pipeline, 0, &frames);
@@ -58,7 +64,6 @@ impl Renderer {
                 .collect::<Vec<_>>()
                 .join("; ")
         })?;
-        let budget = MemoryBudget::bytes(512 << 20);
         if plan.peak_bytes > budget.effective() {
             return Err(imgpipe::Error::Budget {
                 needed: plan.peak_bytes,
@@ -126,7 +131,7 @@ impl Renderer {
             return Ok(bytes.to_vec());
         }
         let bytes = Encoders::builtin()
-            .encode(&rendered.0, &options)
+            .encode_with_limits(&rendered.0, &options, &protocol::image_limits())
             .map_err(|e| e.to_string())?;
         self.cache
             .remember_encoding(&rendered.0, options.format, &bytes);

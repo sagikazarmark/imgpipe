@@ -52,6 +52,10 @@ crop or text box to bypass center and edge snapping.
 Arrow keys move a focused box by one pixel (Shift for ten). **Apply** (Enter) commits
 the draft and resumes your preview mode; **Cancel** (Escape) discards it.
 
+Use **Position** in Crop or Resize (Box with Cover or Pad) to choose an anchor
+or set a focal point in percentages. Moving an anchored crop on the canvas
+switches it to explicit offsets.
+
 The worker caches up to 64 MiB of pixels and downloads for the current image. When you
 edit or toggle a step, the next render resumes after the longest matching sequence of
 steps. The least recently used results are evicted first. Replacing the image or leaving
@@ -97,6 +101,15 @@ devenv --profile msrv shell -- just msrv
 ```
 
 See the individual crate READMEs for crate-specific tests (e.g. the golden images of `imgpipe`).
+
+The daily fuzz job checks decoding and the JSON/TOML pipeline paths with
+small pixel and step limits. To run locally with nightly and `cargo-fuzz`:
+
+```shell
+cargo run --locked --manifest-path fuzz/Cargo.toml --example seeds
+cargo +nightly fuzz run decode -- -dict=fuzz/decode.dict -max_total_time=300 -max_len=262144
+cargo +nightly fuzz run pipeline -- -dict=fuzz/pipeline.dict -max_total_time=300 -max_len=16384
+```
 
 ## License
 

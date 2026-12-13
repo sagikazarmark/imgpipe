@@ -1,0 +1,25 @@
+name: Fuzz
+on:
+  schedule:
+    - cron: '27 2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [decode, pipeline]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup toolchain install nightly --profile minimal
+      - run: cargo install cargo-fuzz --locked
+      - run: cargo run --locked --manifest-path fuzz/Cargo.toml --example seeds
+      - run: cargo +nightly fuzz run ${{ matrix.target }} -- -dict=fuzz/${{ matrix.target }}.dict -max_total_time=300 -max_len=262144

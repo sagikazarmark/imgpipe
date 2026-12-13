@@ -6,6 +6,7 @@ use web_sys::Blob;
 
 pub fn image_limits() -> imgpipe::Limits {
     let mut limits = imgpipe::Limits::default();
+    limits.max_input_bytes = 32 << 20;
     limits.max_total_pixels = 32_000_000;
     limits.max_alloc = 256 << 20;
     limits

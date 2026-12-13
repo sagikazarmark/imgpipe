@@ -10,6 +10,8 @@
 
 mod adjust;
 mod geometry;
+mod gravity;
+pub use gravity::Gravity;
 mod resize;
 mod sharpen;
 
@@ -176,11 +178,11 @@ pub enum Fit {
     /// Fit inside the box, keeping the aspect ratio.
     #[default]
     Contain,
-    /// Fill the box, keeping the aspect ratio; the overflow is cropped (centred).
+    /// Fill the box, keeping the aspect ratio; crop according to gravity.
     Cover,
     /// Stretch to exactly the box.
     Exact,
-    /// Fit inside the box, then centre on a `background` canvas of exactly the box.
+    /// Fit inside the box, then place on a `background` canvas using gravity.
     Pad,
 }
 
@@ -231,6 +233,9 @@ pub struct Resize {
     /// How to fit the box when both `width` and `height` are set.
     #[serde(default)]
     pub fit: Fit,
+    /// Placement for cover or pad. Defaults to the centre.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gravity: Option<Gravity>,
     /// Resampling filter.
     #[serde(default)]
     pub filter: Filter,
@@ -255,6 +260,7 @@ impl Default for Resize {
             height: None,
             max_long_side: None,
             fit: Fit::default(),
+            gravity: None,
             filter: Filter::default(),
             linear: true,
             allow_upscale: false,
@@ -263,22 +269,89 @@ impl Default for Resize {
     }
 }
 
-/// Keep only `rect` (x, y, w, h), each in pixels or a percentage.
+/// Keep an explicit `rect` or anchor a `size` using gravity.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
-#[serde(deny_unknown_fields)]
+#[serde(from = "CropFields", into = "CropFields")]
 pub struct Crop {
     /// Optional step id, used in plans and diagnostics.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id: Option<String>,
-    /// x, y, w, h; percentages are of the width (x, w) or height (y, h).
+    /// x, y, w, h. Anchored crops use just width and height.
     pub rect: [Length; 4],
+    /// `None` uses the explicit x and y offsets.
+    pub gravity: Option<Gravity>,
 }
 
 impl Crop {
     /// A crop to `rect` (x, y, w, h) without an id.
     pub fn new(rect: [Length; 4]) -> Self {
-        Self { id: None, rect }
+        Self {
+            id: None,
+            rect,
+            gravity: None,
+        }
+    }
+
+    /// A width and height anchored relative to each input.
+    pub fn anchored([w, h]: [Length; 2], gravity: Gravity) -> Self {
+        Self {
+            id: None,
+            rect: [Length::Px(0), Length::Px(0), w, h],
+            gravity: Some(gravity),
+        }
+    }
+
+    /// Resolve to actual input pixels, including clipping at the edges.
+    pub fn resolve(&self, width: u32, height: u32) -> Result<[u32; 4], String> {
+        geometry::crop_rect(self, width, height).map(|(x, y, w, h)| [x, y, w, h])
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[serde(untagged, deny_unknown_fields)]
+enum CropFields {
+    Explicit {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+        rect: [Length; 4],
+    },
+    Anchored {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        id: Option<String>,
+        size: [Length; 2],
+        gravity: Gravity,
+    },
+}
+
+impl From<CropFields> for Crop {
+    fn from(fields: CropFields) -> Self {
+        match fields {
+            CropFields::Explicit { id, rect } => Self {
+                id,
+                ..Self::new(rect)
+            },
+            CropFields::Anchored { id, size, gravity } => Self {
+                id,
+                ..Self::anchored(size, gravity)
+            },
+        }
+    }
+}
+
+impl From<Crop> for CropFields {
+    fn from(c: Crop) -> Self {
+        match c.gravity {
+            Some(gravity) => Self::Anchored {
+                id: c.id,
+                size: [c.rect[2], c.rect[3]],
+                gravity,
+            },
+            None => Self::Explicit {
+                id: c.id,
+                rect: c.rect,
+            },
+        }
     }
 }
 

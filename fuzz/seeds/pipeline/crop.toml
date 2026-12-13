@@ -1,0 +1,4 @@
+version = 1
+[[steps]]
+op = "crop"
+rect = [0, 0, "75%", "50%"]

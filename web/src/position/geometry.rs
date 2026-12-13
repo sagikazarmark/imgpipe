@@ -44,7 +44,10 @@ impl Draft {
         };
         let boxes = match &step {
             Step::Crop(c) => {
-                let rect = std::array::from_fn(|i| pixels(c.rect[i], size[i % 2]));
+                let rect = c
+                    .resolve(width, height)
+                    .map(|r| r.map(f64::from))
+                    .unwrap_or_else(|_| std::array::from_fn(|i| pixels(c.rect[i], size[i % 2])));
                 vec![selection(
                     rect,
                     c.rect.map(|l| matches!(l, Length::Percent(_))),
@@ -93,6 +96,16 @@ impl Draft {
 
     fn update(&mut self, rect: Rect) {
         let b = &mut self.boxes[self.active];
+        // A manual edit replaces the anchor with the visible coordinates.
+        // Opening and applying an unchanged draft keeps the reusable anchor.
+        if let Step::Crop(c) = &mut self.step
+            && c.gravity.is_some()
+            && (rect != b.rect || b.percent != c.rect.map(|l| matches!(l, Length::Percent(_))))
+        {
+            c.gravity = None;
+            c.rect[0] = Length::Px(b.rect[0] as u32);
+            c.rect[1] = Length::Px(b.rect[1] as u32);
+        }
         // A move should not quantize untouched fractional dimensions.
         for (i, &v) in rect.iter().enumerate() {
             let total = self.size[i % 2];
@@ -242,6 +255,22 @@ mod tests {
             1000,
             500,
         )
+    }
+
+    #[test]
+    fn canvas_edit_preserves_anchor_until_the_box_moves() {
+        let step = Step::Crop(Crop::anchored(
+            [Px(30), Percent(50.)],
+            imgpipe::steps::Gravity::SouthEast,
+        ));
+        let mut d = Draft::new(step.clone(), 100, 80);
+        assert_eq!(d.selected().rect, [70., 40., 30., 40.]);
+        assert_eq!(d.step, step);
+        d.field(0, 10.);
+        assert_eq!(
+            d.step,
+            Step::Crop(Crop::new([Px(10), Px(40), Px(30), Percent(50.)]))
+        );
     }
 
     #[test]

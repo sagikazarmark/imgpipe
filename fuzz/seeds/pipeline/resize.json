@@ -1,0 +1,1 @@
+{"version":1,"steps":[{"op":"resize","width":8,"height":8,"fit":"cover"}],"outputs":[{"name":"out.png","format":"png","tail":[{"op":"sharpen","amount":0.3}]}]}

@@ -7,6 +7,76 @@ fn run(steps: Vec<Step>, frames: Frames) -> Frames {
     Pipeline::new(steps).run(frames, &Ctx::default()).unwrap()
 }
 
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+fn gravity_places_cover_pad_and_anchored_crops() {
+    let red = [255, 0, 0, 255];
+    let source = Frames::still(boxed(8, 2, [0, 0, 255, 255], (5, 0, 2, 2)));
+    for json in [
+        r#"{"op":"crop","size":[2,"100%"],"gravity":{"x":"75%","y":"50%"}}"#,
+        r#"{"op":"resize","width":2,"height":2,"fit":"cover","gravity":{"x":"75%","y":"50%"}}"#,
+    ] {
+        let step: Step = serde_json::from_str(json).unwrap();
+        let back: Step = serde_json::from_str(&serde_json::to_string(&step).unwrap()).unwrap();
+        assert_eq!(step, back);
+        assert_eq!(
+            run(vec![step], source.clone()).first(),
+            &Rgba8::filled(2, 2, red)
+        );
+    }
+    let step: Step =
+        toml::from_str("op='resize'\nwidth=10\nheight=5\nfit='pad'\ngravity='south_east'").unwrap();
+    let padded = run(vec![step], source);
+    assert_eq!(padded.first().pixel(0, 0), [255; 4]);
+    assert_eq!(padded.first().pixel(8, 4), red);
+    let crop: Crop = toml::from_str("size=[3,2]\ngravity={x='99%', y='0%'}").unwrap();
+    assert_eq!(crop.resolve(8, 6).unwrap(), [5, 0, 3, 2]);
+}
+
+#[test]
+fn reject_ambiguous_crop_and_invalid_gravity() {
+    for json in [
+        r#"{"size":[1,1],"rect":[0,0,1,1],"gravity":"center"}"#,
+        r#"{"size":[1,1],"gravity":{"x":0.4,"y":"50%"}}"#,
+        r#"{"size":[1,1],"gravity":{"x":"101%","y":"50%"}}"#,
+        r#"{"size":[1,1],"gravity":"smart"}"#,
+    ] {
+        assert!(serde_json::from_str::<Crop>(json).is_err(), "{json}");
+    }
+}
+
+// Non-linear resize exercises fast_image_resize's U8x4 SIMD alpha division.
+// Include several vector lanes and a scalar tail (rust-lang/rust#157456).
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
+fn simd_alpha_matches_native() {
+    let mut image = Rgba8::new(23, 1);
+    for x in 0..23 {
+        image.set_pixel(x, 0, [(10 * x) as u8, 173, 71, (16 + 10 * x) as u8]);
+    }
+    let out = run(
+        vec![Step::Resize(imgpipe::steps::Resize {
+            width: Some(11),
+            linear: false,
+            ..Default::default()
+        })],
+        Frames::still(image),
+    );
+    // Native x86_64 reference. Allow one unit of SIMD rounding variation.
+    let expected = [
+        12, 174, 70, 22, 24, 170, 73, 42, 49, 174, 73, 63, 70, 173, 70, 84, 87, 173, 73, 105, 109,
+        172, 71, 126, 130, 173, 71, 147, 152, 173, 70, 168, 171, 173, 71, 189, 193, 174, 70, 210,
+        215, 173, 71, 230,
+    ];
+    assert_eq!(out.first().data().len(), expected.len());
+    for (i, (&value, reference)) in out.first().data().iter().zip(expected).enumerate() {
+        assert!(
+            value.abs_diff(reference) <= 1,
+            "byte {i}: got {value}, expected {reference}"
+        );
+    }
+}
+
 /// `w`×`h` of `bg` with an opaque red rectangle at (x, y, rw, rh).
 fn boxed(w: u32, h: u32, bg: [u8; 4], (x, y, rw, rh): (u32, u32, u32, u32)) -> Rgba8 {
     let mut img = Rgba8::filled(w, h, bg);
@@ -50,6 +120,7 @@ fn crop_accepts_pixels_and_fractions() {
     let img = boxed(100, 50, [0, 0, 0, 255], (10, 10, 20, 20));
     let out = run(
         vec![Step::Crop(Crop {
+            gravity: None,
             id: None,
             rect: [
                 Length::Px(10),

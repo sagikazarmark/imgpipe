@@ -295,16 +295,25 @@ pub fn run_variants<S: Operation>(
     encoders: &Encoders,
     sink: &mut dyn Sink,
 ) -> Result<Vec<RenderedVariant>> {
+    crate::config::check_counts(0, variants, &cx.limits)?;
+    // A tail starts from a processed frame, which can legitimately be larger
+    // than the decode limit. An empty base pipeline can also pass the original
+    // decoded image straight through, before its first reduction.
+    let mut tail_cx = cx.clone();
+    let frame_limits = cx.limits.for_size(cx.limits.max_frame_size);
+    if crate::pipeline::check_size(&base.info(), &frame_limits).is_ok() {
+        tail_cx.limits.max_decode_size = cx.limits.max_frame_size;
+    }
     let mut outputs = Vec::with_capacity(variants.len());
     for v in variants {
         let tailed;
         let frames = if v.tail.steps.is_empty() {
             base
         } else {
-            tailed = v.tail.run(base.clone(), cx)?;
+            tailed = v.tail.run(base.clone(), &tail_cx)?;
             &tailed
         };
-        let bytes = encoders.encode(frames, &v.encode)?;
+        let bytes = encoders.encode_with_limits(frames, &v.encode, &cx.limits)?;
         let info = frames.info();
         let name = render_name(
             &v.name,

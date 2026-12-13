@@ -65,6 +65,54 @@ pub struct PipelineFile<S = Step> {
     pub outputs: Vec<Variant<S>>,
 }
 
+impl<S> PipelineFile<S> {
+    /// For untrusted JSON or TOML: check bytes before passing the file to
+    /// `serde_json::from_str` or `toml::from_str`, then bound the total work.
+    pub fn parse_with_limits<'a, E: std::fmt::Display>(
+        text: &'a str,
+        limits: &crate::Limits,
+        parse: impl FnOnce(&'a str) -> Result<Self, E>,
+    ) -> Result<Self, String> {
+        if text.len() as u64 > limits.max_pipeline_bytes {
+            return Err(format!(
+                "pipeline exceeds {} bytes",
+                limits.max_pipeline_bytes
+            ));
+        }
+        let file = parse(text).map_err(|e| e.to_string())?;
+        file.check_limits(limits).map_err(|e| e.to_string())?;
+        Ok(file)
+    }
+
+    /// Check the aggregate step and variant counts of an existing file.
+    pub fn check_limits(&self, limits: &crate::Limits) -> crate::Result<()> {
+        check_counts(self.pipeline.steps.len(), &self.outputs, limits)
+    }
+}
+
+pub(crate) fn check_counts<S>(
+    base: usize,
+    outputs: &[Variant<S>],
+    limits: &crate::Limits,
+) -> crate::Result<()> {
+    if outputs.len() > limits.max_variants {
+        return Err(crate::Error::Limit(format!(
+            "more than {} variants",
+            limits.max_variants
+        )));
+    }
+    let steps = outputs
+        .iter()
+        .fold(base, |n, v| n.saturating_add(v.tail.steps.len()));
+    if steps > limits.max_steps {
+        return Err(crate::Error::Limit(format!(
+            "more than {} steps including output tails",
+            limits.max_steps
+        )));
+    }
+    Ok(())
+}
+
 impl<S> Default for PipelineFile<S> {
     fn default() -> Self {
         Self {

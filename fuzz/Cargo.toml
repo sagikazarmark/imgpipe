@@ -1,0 +1,30 @@
+[package]
+name = "imgpipe-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+imgpipe = { path = "../crates/imgpipe", features = ["gif"] }
+libfuzzer-sys = "0.4"
+serde_json = "1"
+toml = "1"
+
+[workspace]
+
+[[bin]]
+name = "decode"
+path = "fuzz_targets/decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pipeline"
+path = "fuzz_targets/pipeline.rs"
+test = false
+doc = false
+bench = false
