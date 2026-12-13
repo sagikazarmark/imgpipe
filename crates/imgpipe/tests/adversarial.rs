@@ -176,6 +176,7 @@ fn adversarial_pipelines_fail_cleanly() {
         (
             "crop outside the image",
             vec![Step::Crop(Crop {
+                gravity: None,
                 id: None,
                 rect: [px(u32::MAX), px(0), px(u32::MAX), px(u32::MAX)],
             })],

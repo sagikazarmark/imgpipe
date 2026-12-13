@@ -422,7 +422,7 @@ impl std::fmt::Debug for Ctx<'_> {
 }
 
 /// Why `info` is outside `limits`, if it is.
-fn check_size(info: &FrameInfo, limits: &Limits) -> std::result::Result<(), String> {
+pub(crate) fn check_size(info: &FrameInfo, limits: &Limits) -> std::result::Result<(), String> {
     let FrameInfo {
         width,
         height,
@@ -478,12 +478,20 @@ impl<S: Operation> Pipeline<S> {
         if self.version != PIPELINE_VERSION {
             problems.push(Diagnostic::pipeline(unsupported_version(self.version)));
         }
-        if let Err(m) = check_size(input, limits) {
+        if self.steps.len() > limits.max_steps {
+            problems.push(Diagnostic::pipeline(format!(
+                "more than {} steps",
+                limits.max_steps
+            )));
+            return Err(problems);
+        }
+        if let Err(m) = check_size(input, &limits.for_size(limits.max_decode_size)) {
             // Step predictions for an input that cannot run would only add noise.
             problems.push(Diagnostic::pipeline(format!("input {m}")));
             return Err(problems);
         }
         let mut info = *input;
+        let frame_limits = limits.for_size(limits.max_frame_size);
         let mut peak = input.bytes();
         let mut steps = Vec::new();
         for (i, step) in self.steps.iter().enumerate() {
@@ -491,7 +499,7 @@ impl<S: Operation> Pipeline<S> {
                 .effect(info)
                 .map_err(|e| e.to_string())
                 .and_then(|effect| {
-                    check_size(&effect.output, limits).map_err(|m| format!("output {m}"))?;
+                    check_size(&effect.output, &frame_limits).map_err(|m| format!("output {m}"))?;
                     Ok(effect)
                 });
             match effect {

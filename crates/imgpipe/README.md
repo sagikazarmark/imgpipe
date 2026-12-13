@@ -90,10 +90,11 @@ amount = 0.3
 )?;
 // One set of size limits for decoding and for every step's output.
 let limits = Limits::default();
-let input = decode(&std::fs::read("in.jpg")?, &DecodeOptions::default().with_limits(limits))?;
+let budget = MemoryBudget::bytes(512 << 20);
+let input = decode(&std::fs::read("in.jpg")?, &DecodeOptions::default().with_limits(limits).with_budget(budget))?;
 let cx = Ctx::new()
     .with_limits(limits)
-    .with_budget(MemoryBudget::bytes(512 << 20)); // what this process may spend on pixels
+    .with_budget(budget); // what this process may spend on pixels
 let output = file.pipeline.run(input, &cx)?;
 let webp = Encoders::builtin().encode(&output, &EncodeOptions::new(Format::Webp).lossless(true))?;
 std::fs::write("out.webp", webp)?;
@@ -108,10 +109,42 @@ upscale to 100 000 px) are errors, never panics or aborts. The defaults are
 `Limits::default()` (16 383 px a side, libwebp's maximum, and 100 million
 pixels; `decode` uses the same) and `MemoryBudget::DEFAULT` (2 GiB).
 
+For separate stage limits, set `limits.max_decode_size = Some([16000, 16000])`,
+`limits.max_frame_size = Some([8000, 8000])` and
+`limits.max_encode_size = Some([4000, 4000])`. Each unset stage uses
+`max_width` and `max_height`. Pass the same limits to `DecodeOptions`, `Ctx`
+and `Encoders::encode_with_limits`; `run_variants` uses the context limits.
+Frame count and total pixels still apply at each stage.
+
+By default, compressed input is limited to 256 MiB and pipeline files to
+1 MiB, 1024 steps (including all tails), and 128 variants. Bound reads before
+buffering files. Use `PipelineFile::parse_with_limits(text, &limits,
+serde_json::from_str)` (or `toml::from_str`) for untrusted files: raw serde
+deserialization alone doesn't check byte or aggregate count limits.
+
 Lengths in `crop` and `pad` are integers for pixels or strings for a
 percentage of the image's width or height: `rect = [10, 10, "50%", "50%"]`.
 A bare float such as `0.5` is an error (JSON writers print `1.0` as `1`, so a
 float can't tell a fraction from a pixel count).
+
+`resize` with `fit = "cover"` or `"pad"` accepts `gravity` (default
+`"center"`). Use `north`, `north_east`, `east`, `south_east`, `south`,
+`south_west`, `west`, `north_west`, or a focal point measured from the top
+left. A crop can specify `size` and `gravity` instead of `rect`:
+
+```toml
+version = 1
+steps = [
+  { op = "crop", size = ["80%", "90%"], gravity = "north_east" },
+  { op = "resize", width = 300, height = 300, fit = "cover", gravity = { x = "70%", y = "35%" } },
+]
+```
+
+Crop and cover centre the focal point where possible and stop at the edge.
+Pad uses the percentages to distribute spare space: `x = "25%"` puts a
+quarter of the horizontal padding on the left. The standalone `pad` step
+still takes explicit margins. `imgpipe explain` includes the chosen gravity
+in the pipeline alongside the predicted sizes.
 
 #### Defaults worth knowing
 
@@ -248,8 +281,12 @@ match pipeline.run(frames, &Ctx::new()) {
 }
 ```
 
-`decode` fails with `Error::Decode` (not an image) or `Error::Limit` (too
-large), `Encoders::encode` with `Error::Unsupported` (no encoder for that
+`decode` fails with `Error::Decode` (not an image), `Error::Limit` (too
+large), or `Error::Budget` (pixel buffers would exceed `DecodeOptions::budget`).
+Before decoding pixels it counts source pixels, conversion and rotation buffers,
+or retained GIF frames plus the compositing canvas and current indices. This is
+a pixel budget; codec internals and metadata can require additional memory.
+`Encoders::encode` fails with `Error::Unsupported` (no encoder for that
 format in this build) or `Error::Encode`, and `FsSink` with `Error::Io` (it
 carries the `std::io::Error` and the path) or `Error::OutputName`.
 
@@ -363,6 +400,10 @@ See the [API documentation](https://docs.rs/imgpipe) for details.
 ## WebAssembly
 
 - Everything builds for `wasm32-unknown-unknown`. Nothing spawns threads.
+- Use the pinned devenv Rust 1.100.0 for SIMD builds. Avoid Rust 1.95–1.98:
+  [LLVM miscompiles alpha division](https://github.com/rust-lang/rust/issues/157456)
+  in the non-linear RGBA resize path. `just test-wasm` checks an optimized
+  build against native reference pixels.
 - Build with `-C target-feature=+simd128`: tiny-skia and fast_image_resize use
   SIMD on wasm only with it.
 - `Pipeline::run` is synchronous; in a browser, run it in a worker.

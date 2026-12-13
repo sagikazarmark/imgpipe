@@ -28,6 +28,7 @@ test:
 
 # Run imgpipe's integration tests (goldens, steps, codecs) in wasm under Node.
 test-wasm:
+    cargo test -p imgpipe --release --target {{ wasm_target }} --test steps --locked simd_alpha_matches_native
     cargo test -p imgpipe --target {{ wasm_target }} --features overlay --test golden --test steps --test operations --test codecs --test overlay --test adversarial --locked
     cargo test -p imgpipe --target {{ wasm_target }} --features webp-libwebp,png-optimize,wasm-libc-shim --test codecs --locked
 

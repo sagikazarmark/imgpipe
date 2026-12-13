@@ -12,13 +12,28 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 /// A pipeline file (`version`, `steps`, `[[outputs]]`), read from TOML or JSON.
 type Config = imgpipe::config::PipelineFile;
 
+fn read_bounded(path: &Path, max: u64) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|f| f.take(max.saturating_add(1)).read_to_end(&mut bytes))
+        .map_err(|e| format!("{}: {e}", path.display()))?;
+    if bytes.len() as u64 > max {
+        return Err(format!("{}: file exceeds {max} bytes", path.display()));
+    }
+    Ok(bytes)
+}
+
 fn load_config(path: &Path) -> Result<Config, String> {
-    let text = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+    let limits = Limits::default();
+    let text = String::from_utf8(read_bounded(path, limits.max_pipeline_bytes)?)
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     let ext = path.extension().and_then(|e| e.to_str()).unwrap_or("");
     match ext {
-        "json" => serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display())),
-        _ => toml::from_str(&text).map_err(|e| format!("{}: {e}", path.display())),
+        "json" => Config::parse_with_limits(&text, &limits, serde_json::from_str),
+        _ => Config::parse_with_limits(&text, &limits, toml::from_str),
     }
+    .map_err(|e| format!("{}: {e}", path.display()))
 }
 
 #[derive(Parser)]
@@ -278,7 +293,7 @@ fn process(
     encoders: &Encoders,
     env: &RunEnv,
 ) -> Result<Vec<RenderedVariant>, String> {
-    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let bytes = read_bounded(path, Limits::default().max_input_bytes)?;
     let frames = decode(&bytes, &DecodeOptions::default()).map_err(|e| e.to_string())?;
     let cx = Ctx::new().with_fonts(&env.fonts).with_vars(&env.vars);
     let result = config
@@ -308,7 +323,7 @@ fn process(
                 ),
             };
             let encoded = encoders
-                .encode(&result, &encode)
+                .encode_with_limits(&result, &encode, &cx.limits)
                 .map_err(|e| e.to_string())?;
             std::fs::write(out, &encoded).map_err(|e| format!("{}: {e}", out.display()))?;
             Ok(vec![RenderedVariant::new(

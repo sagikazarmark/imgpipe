@@ -30,6 +30,73 @@ fn encode(img: &Rgba8, opts: EncodeOptions) -> Vec<u8> {
 
 #[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
 #[cfg_attr(not(target_arch = "wasm32"), test)]
+fn decoder_checks_pixel_storage_independently_of_codec_limits() {
+    let img = gradient(20, 10, true);
+    for format in [Format::Jpeg, Format::Png, Format::Webp] {
+        let bytes = encode(
+            &img,
+            EncodeOptions::new(format).lossless(format == Format::Webp),
+        );
+        let opts = DecodeOptions::default().with_budget(imgpipe::MemoryBudget::bytes(799));
+        assert!(
+            matches!(decode(&bytes, &opts), Err(Error::Budget { .. })),
+            "{format:?}"
+        );
+    }
+    let bytes = encode(&img, EncodeOptions::new(Format::Webp).lossless(true));
+    let mut opts = DecodeOptions::default();
+    opts.limits.max_alloc = 799;
+    assert!(matches!(decode(&bytes, &opts), Err(Error::Limit(_))));
+}
+
+#[cfg(feature = "gif")]
+#[test]
+fn gif_limits_are_checked_before_reading_the_next_frame_pixels() {
+    let mut bytes = Vec::new();
+    {
+        let mut enc = gif::Encoder::new(&mut bytes, 2, 1, &[255, 0, 0, 0, 0, 255]).unwrap();
+        for (x, color, dispose) in [
+            (0, 0, gif::DisposalMethod::Keep),
+            (1, 1, gif::DisposalMethod::Previous),
+            (0, 1, gif::DisposalMethod::Background),
+        ] {
+            enc.write_frame(&gif::Frame {
+                width: 1,
+                height: 1,
+                left: x,
+                dispose,
+                buffer: vec![color].into(),
+                ..Default::default()
+            })
+            .unwrap();
+        }
+    }
+    let mut opts = DecodeOptions::default();
+    let decoded = decode(&bytes, &opts).unwrap();
+    assert_eq!(
+        decoded.frames()[1].image.data(),
+        &[255, 0, 0, 255, 0, 0, 255, 255]
+    );
+    assert_eq!(decoded.frames()[2].image.pixel(1, 0), [0; 4]);
+    assert_eq!(decoded.frames()[0].delay_ms, 100);
+    // Keep the last frame descriptor but remove its image data.
+    bytes.truncate(bytes.len() - 4);
+    assert!(matches!(decode(&bytes, &opts), Err(Error::Decode(_))));
+    opts.limits.max_frames = 2;
+    assert!(matches!(decode(&bytes, &opts), Err(Error::Limit(_))));
+    opts.limits.max_frames = 3;
+    opts.limits.max_total_pixels = 5;
+    assert!(matches!(decode(&bytes, &opts), Err(Error::Limit(_))));
+    opts.limits.max_total_pixels = 6;
+    opts.budget = imgpipe::MemoryBudget::bytes(32);
+    assert!(matches!(
+        decode(&bytes, &opts),
+        Err(Error::Budget { needed: 33, .. })
+    ));
+}
+
+#[cfg_attr(target_arch = "wasm32", wasm_bindgen_test::wasm_bindgen_test)]
+#[cfg_attr(not(target_arch = "wasm32"), test)]
 fn png_and_lossless_webp_round_trip_exactly() {
     for alpha in [false, true] {
         let img = gradient(37, 23, alpha);

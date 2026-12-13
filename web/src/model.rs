@@ -96,8 +96,12 @@ pub struct Editor {
 
 impl Editor {
     pub fn import(text: &str) -> Result<Self, String> {
-        let mut file: PipelineFile =
-            serde_json::from_str(text).map_err(|e| format!("Invalid pipeline: {e}"))?;
+        let mut file: PipelineFile = PipelineFile::parse_with_limits(
+            text,
+            &crate::protocol::image_limits(),
+            serde_json::from_str,
+        )
+        .map_err(|e| format!("Invalid pipeline: {e}"))?;
         for (index, step) in file.pipeline.steps.iter().enumerate() {
             if let Step::Crop(p) = step {
                 for (name, value) in [("Width", p.rect[2]), ("Height", p.rect[3])] {

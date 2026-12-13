@@ -13,11 +13,11 @@ categories = ["multimedia::images", "graphics", "wasm"]
 default = ["png", "jpeg", "webp"]
 # Each format feature enables its pure-Rust decoder and, where we have one,
 # its encoder. Features are additive; C codecs get their own features later.
-png = ["image/png", "dep:png"]
+png = ["image/png", "dep:png", "dep:moxcms"]
 # Lossless PNG optimization with oxipng. Links libdeflate (C): native only;
 # browsers get PNG optimization from a platform encoder, like lossy WebP.
 png-optimize = ["png", "dep:oxipng"]
-jpeg = ["image/jpeg", "dep:jpeg-encoder"]
+jpeg = ["image/jpeg", "dep:jpeg-encoder", "dep:moxcms"]
 # Progressive, trellis-quantized JPEG through MozJPEG (C, statically linked),
 # used when `optimize` is asked for. Native only: libjpeg reports errors by
 # unwinding through C, which wasm32-unknown-unknown can't do, so on wasm the
@@ -28,7 +28,7 @@ jpeg = ["image/jpeg", "dep:jpeg-encoder"]
 # (without it mozjpeg-sys builds in plain C).
 jpeg-mozjpeg = ["jpeg", "dep:mozjpeg"]
 # Decodes lossy and lossless WebP; encodes lossless only (lossy needs libwebp).
-webp = ["image/webp", "dep:image-webp"]
+webp = ["image/webp", "dep:image-webp", "dep:moxcms"]
 # Lossy (and better lossless) WebP through libwebp (C). Native builds need a C
 # compiler; wasm builds need a C compiler for wasm32 and libc headers (set
 # CC/AR/CFLAGS_wasm32_unknown_unknown, e.g. clang + wasi-libc headers) plus a
@@ -42,7 +42,7 @@ webp-libwebp = ["webp", "dep:libwebp-sys"]
 # Without it, such a build must get those symbols from elsewhere, or linking
 # fails with "undefined symbol: malloc". Does nothing on other targets.
 wasm-libc-shim = []
-gif = ["image/gif"]
+gif = ["dep:gif"]
 # Text layout and drawing: HarfRust shaping, UAX #14 line breaking, tiny-skia
 # drawing. Without it, text steps still parse but fail validation.
 overlay = ["dep:harfrust", "dep:tiny-skia", "dep:unicode-linebreak"]
@@ -63,12 +63,13 @@ libm = "0.2"
 # localized-text tags, and a crafted 440 KB ICC profile makes it allocate
 # gigabytes (an abort), where 0.9 rejects it. Decoding feeds it untrusted
 # profiles.
-moxcms = "0.9"
+moxcms = { version = "0.9", optional = true }
 serde.workspace = true
 # Keep JSON fields before `version` verbatim until we know how to parse them.
 serde_json = { version = "1", features = ["raw_value"] }
 thiserror = "2"
 
+gif = { version = "0.14", optional = true, default-features = false, features = ["std"] }
 image-webp = { version = "0.2", optional = true }
 jpeg-encoder = { version = "0.7", optional = true }
 libwebp-sys = { version = "0.14", default-features = false, optional = true }

@@ -17,6 +17,12 @@ pub(super) struct ResizePlan {
 }
 
 pub(super) fn plan(p: &Resize, sw: u32, sh: u32) -> Result<ResizePlan, String> {
+    if let Some(gravity) = p.gravity {
+        if !matches!(p.fit, Fit::Cover | Fit::Pad) {
+            return Err("gravity requires cover or pad".into());
+        }
+        gravity.check()?;
+    }
     let both = p.width.zip(p.height);
     if p.width == Some(0) || p.height == Some(0) || p.max_long_side == Some(0) {
         return Err("sizes must be greater than 0".into());
@@ -132,7 +138,7 @@ pub(super) fn apply(p: &Resize, frames: Frames) -> Result<Frames, String> {
         resize_frames(p, &plan, frames)?
     };
     match plan.canvas {
-        Some((cw, ch)) => frames.map_images(|img| Ok(centre_on(&img, cw, ch, p.background.0))),
+        Some((cw, ch)) => frames.map_images(|img| Ok(place_on(&img, cw, ch, p))),
         None => Ok(frames),
     }
 }
@@ -141,7 +147,19 @@ fn resize_frames(p: &Resize, plan: &ResizePlan, frames: Frames) -> Result<Frames
     let mut resizer = Resizer::new();
     let mut options = ResizeOptions::new().resize_alg(ResizeAlg::Convolution(filter(p.filter)));
     if plan.cover {
-        options = options.fit_into_destination(Some((0.5, 0.5)));
+        let info = frames.info();
+        let crop = fast_image_resize::CropBox::fit_src_into_dst_size(
+            info.width,
+            info.height,
+            plan.width,
+            plan.height,
+            None,
+        );
+        let [left, top] = p
+            .gravity
+            .unwrap_or_default()
+            .origin([info.width, info.height], [crop.width, crop.height]);
+        options = options.crop(left, top, crop.width, crop.height);
     }
     frames.map_images(|img| {
         if p.linear {
@@ -152,10 +170,11 @@ fn resize_frames(p: &Resize, plan: &ResizePlan, frames: Frames) -> Result<Frames
     })
 }
 
-/// `img` centred on a `w`×`h` canvas of `bg`.
-fn centre_on(img: &Rgba8, w: u32, h: u32, bg: [u8; 4]) -> Rgba8 {
-    let mut out = Rgba8::filled(w, h, bg);
-    let (x0, y0) = ((w - img.width()) / 2, (h - img.height()) / 2);
+fn place_on(img: &Rgba8, w: u32, h: u32, p: &Resize) -> Rgba8 {
+    let mut out = Rgba8::filled(w, h, p.background.0);
+    let [x, y] = p.gravity.unwrap_or_default().fractions();
+    let x0 = (f64::from(w - img.width()) * x) as u32;
+    let y0 = (f64::from(h - img.height()) * y) as u32;
     let stride = w as usize * 4;
     for y in 0..img.height() {
         let start = (y0 + y) as usize * stride + x0 as usize * 4;
