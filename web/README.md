@@ -23,23 +23,6 @@ devenv up web:serve
 Open the URL printed by `dx` (normally `http://127.0.0.1:8080`). You should see
 **Drop an image here**. Restart the server after changing the worker.
 
-### Fonts
-
-`just web fonts` prepares all three fonts in `web/fonts/`. It copies the UI's
-`inter.woff2` from the `@fontsource-variable/inter` npm package and downloads
-`anton.ttf` and `oswald.ttf` from [Google Fonts](https://github.com/google/fonts).
-The worker embeds both TTFs and uses variable Oswald's default weight of 400.
-Update the Google Fonts URL in both [justfile](justfile) and
-[assets.nix](assets.nix) together with the Nix hashes.
-
-To render an exported pipeline with the same fonts, run from the repository root:
-
-```bash
-just web fonts
-imgpipe run -c pipeline.json in.jpg -o out.png \
-  --font anton=web/fonts/anton.ttf --font oswald=web/fonts/oswald.ttf
-```
-
 ## How it works
 
 Drop an image onto the empty preview, choose **Upload image**, or **Try sample image**.
