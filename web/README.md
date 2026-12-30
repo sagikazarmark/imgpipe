@@ -25,11 +25,11 @@ Open the URL printed by `dx` (normally `http://127.0.0.1:8080`). You should see
 
 ### Fonts
 
-The UI uses Inter (WOFF2) from the `@fontsource-variable/inter` npm package.
-The worker embeds the original Anton and variable Oswald TTFs from
-[Google Fonts](https://github.com/google/fonts), using Oswald's default weight
-of 400. The web build runs `just web fonts` to download them with `curl` into
-`web/fonts/`. Update the Google Fonts URL in both [justfile](justfile) and
+`just web fonts` prepares all three fonts in `web/fonts/`. It copies the UI's
+`inter.woff2` from the `@fontsource-variable/inter` npm package and downloads
+`anton.ttf` and `oswald.ttf` from [Google Fonts](https://github.com/google/fonts).
+The worker embeds both TTFs and uses variable Oswald's default weight of 400.
+Update the Google Fonts URL in both [justfile](justfile) and
 [assets.nix](assets.nix) together with the Nix hashes.
 
 To render an exported pipeline with the same fonts, run from the repository root:

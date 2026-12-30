@@ -35,12 +35,9 @@ in
 runCommand "imgpipe-web-assets" { } ''
   cp -R ${src}/. .
   ln -s ${modules}/node_modules node_modules
-  ${lib.getExe just} css
-
-  # Keep the path used by asset! without copying the entire node_modules tree.
-  font=node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2
-  install -Dm644 "$font" "$out/$font"
-  install -Dm644 ${anton} "$out/fonts/anton.ttf"
-  install -Dm644 ${oswald} "$out/fonts/oswald.ttf"
-  mv public "$out/"
+  ${lib.getExe just} css ui-font
+  install -m644 ${anton} fonts/anton.ttf
+  install -m644 ${oswald} fonts/oswald.ttf
+  mkdir -p "$out"
+  mv public fonts "$out/"
 ''
