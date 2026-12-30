@@ -1,13 +1,15 @@
 {
   lib,
   projectArgs,
-  importNpmLock,
-  nodejs,
+  callPackage,
   just,
   lld,
   buildDioxusBundle,
 }:
 
+let
+  assets = callPackage ./assets.nix { };
+in
 buildDioxusBundle (projectArgs {
   root = ./.;
   src = import ../nix/source.nix {
@@ -23,31 +25,18 @@ buildDioxusBundle (projectArgs {
       ./assets
       ./public
       ./src
-      ./style.css
       ./justfile
-      ./package.json
     ];
   };
   cargoRoot = "web";
-  cargoLock.outputHashes."dioxus-primitives-0.0.1" = "sha256-xkrKRdeqOqJjMxruNeaKXcJempSx/JkkooxPgvyq5PU=";
+  cargoLock.outputHashes."dioxus-primitives-0.0.1" =
+    "sha256-xkrKRdeqOqJjMxruNeaKXcJempSx/JkkooxPgvyq5PU=";
   fullstack = false;
   # The worker is linked by Cargo before dx runs.
   nativeBuildInputs = [ lld ];
-  preBuild =
-    let
-      modules = importNpmLock.buildNodeModules {
-        inherit nodejs;
-
-        npmRoot = ./.;
-        derivationArgs.npmFlags = [ "--ignore-scripts" ];
-      };
-    in
-    ''
-      (
-        cd web
-        # Dioxus requires the Inter font's resolved path to be inside the crate.
-        cp -R ${modules}/node_modules node_modules
-        ${lib.getExe just} engine css
-      )
-    '';
+  preBuild = ''
+    # asset! rejects symlinks that resolve outside the crate.
+    cp -R ${assets}/. web/
+    (cd web && ${lib.getExe just} engine)
+  '';
 })
