@@ -16,10 +16,6 @@
       inputs.rust-overlay.follows = "rust-overlay";
       inputs.portable-rust.follows = "portable-rust";
     };
-    fontsource = {
-      url = "github:sagikazarmark/fontsource-rs/v0.1.0";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
   };
 
   nixConfig = {
@@ -34,7 +30,6 @@
       nixpkgs,
       rust-overlay,
       dioxus,
-      fontsource,
       ...
     }:
     let
@@ -72,7 +67,6 @@
           web = pkgs.callPackage ./web {
             inherit (dioxus.lib) projectArgs;
             inherit (dioxusPlatform) buildDioxusBundle;
-            inherit (fontsource.lib) fetchFonts;
           };
         }
       );

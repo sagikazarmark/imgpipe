@@ -1,7 +1,6 @@
 {
   lib,
   projectArgs,
-  fetchFonts,
   callPackage,
   just,
   lld,
@@ -9,7 +8,7 @@
 }:
 
 let
-  assets = callPackage ./assets.nix { inherit fetchFonts; };
+  assets = callPackage ./assets.nix { };
 in
 buildDioxusBundle (projectArgs {
   root = ./.;

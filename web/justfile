@@ -32,25 +32,9 @@ build-assets: install css engine
 css:
     node_modules/.bin/tailwindcss -i style.css -o public/style.css --minify
 
-# Sync into a fresh directory so removed subsets never enter a later merge.
+# Download and verify the worker's pinned Google Fonts files.
 fonts:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    src=$(mktemp -d)
-    trap 'rm -rf "$src"' EXIT
-    fontsource sync --locked --output "$src"
-    just prepare-fonts "$src"
-
-# The worker registers one face per family. Pin the timestamp in the TTF header.
-[private]
-[env("SOURCE_DATE_EPOCH", "0")]
-[env("LC_ALL", "C")]
-[positional-arguments]
-prepare-fonts src:
-    mkdir -p fonts
-    cp "$1/inter-latin-wght-normal.woff2" fonts/
-    pyftmerge --output-file=fonts/anton.ttf "$1"/anton-*-400-normal.ttf
-    pyftmerge --output-file=fonts/oswald.ttf "$1"/oswald-*-400-normal.ttf
+    node fonts.js
 
 # Build the browser worker separately so image processing never blocks the UI.
 engine: fonts build-engine

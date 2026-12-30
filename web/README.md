@@ -25,18 +25,20 @@ Open the URL printed by `dx` (normally `http://127.0.0.1:8080`). You should see
 
 ### Fonts
 
-`just web fonts` prepares the fonts in `web/fonts/` as part of the web build.
-The browser uses variable Inter (WOFF2). The worker embeds regular Anton and
-Oswald (TTF, weight 400). Fontsource supplies a file per character subset;
-`pyftmerge` combines them into one face per overlay font. To render an exported
-pipeline with the same fonts, pass `--font anton=web/fonts/anton.ttf --font
-oswald=web/fonts/oswald.ttf` to `imgpipe run` from the repository root.
+The UI uses Inter (WOFF2) from the `@fontsource-variable/inter` npm package.
+The worker embeds the original Anton and variable Oswald TTFs from
+[Google Fonts](https://github.com/google/fonts), using Oswald's default weight
+of 400. Both `just web fonts` and Nix use the URLs and SHA-256 checksums in
+[fonts.json](fonts.json). The web build runs `just web fonts` automatically
+and reuses verified files in `web/fonts/`.
 
-Edit [fontsource.toml](fontsource.toml) and run `fontsource sync` in `web/`
-(`fontsource sync --update` to refresh versions). Commit the manifest and
-[lockfile](fontsource.lock). Local builds use `fontsource sync --locked` and
-Nix uses the same lockfile via `fetchFonts`. The Rust integration tests keep
-their own fixtures, including variable Oswald for testing weight selection.
+To render an exported pipeline with the same fonts, run from the repository root:
+
+```bash
+just web fonts
+imgpipe run -c pipeline.json in.jpg -o out.png \
+  --font anton=web/fonts/anton.ttf --font oswald=web/fonts/oswald.ttf
+```
 
 ## How it works
 

@@ -186,7 +186,7 @@ mod tests {
     const IMAGE: &[u8] = include_bytes!("../../../crates/imgpipe/tests/golden/adjust.png");
 
     #[test]
-    fn bundled_faces_cover_multiple_subsets_without_fallback() {
+    fn bundled_faces_cover_multilingual_text_without_fallback() {
         let mut slot = None;
         let fonts = load_fonts(&mut slot).unwrap();
         let samples = [("anton", "Árvíztűrő Việt"), ("oswald", "Őrült Привіт Việt")];
