@@ -3,6 +3,12 @@ name: Cachix
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag to cache and pin (e.g. v0.4.0)
+        type: string
+        required: true
   workflow_call:
     inputs:
       release_sha:
@@ -10,6 +16,9 @@ on:
         required: true
       tag:
         type: string
+        required: true
+    secrets:
+      CACHIX_AUTH_TOKEN:
         required: true
 
 permissions:
@@ -29,10 +38,21 @@ jobs:
         os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
 
     steps:
+      - name: Verify published release
+        if: github.event_name == 'workflow_dispatch' && !inputs.release_sha
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          [[ "$TAG" == v* ]]
+          published=$(gh release view "$TAG" --json tagName,isDraft --jq 'select(.isDraft == false) | .tagName')
+          [[ "$published" == "$TAG" ]]
+
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.release_sha || github.sha }}
+          ref: ${{ inputs.release_sha || (inputs.tag && format('refs/tags/{0}', inputs.tag)) || github.sha }}
           persist-credentials: false
 
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
@@ -53,6 +73,7 @@ jobs:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
           TAG: ${{ inputs.tag }}
         run: |
+          : "${CACHIX_AUTH_TOKEN:?Missing CACHIX_AUTH_TOKEN in the cachix environment}"
           cachix push "$CACHIX_CACHE" ./result
           if [[ -n "$TAG" ]]; then
             system=$(nix eval --raw ".#${NIX_PACKAGE}.system")

@@ -235,6 +235,8 @@ jobs:
   artifacts:
     name: Artifacts
     uses: ./.github/workflows/artifacts.yaml
+    secrets:
+      CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
   e2e:
     name: Web / E2E

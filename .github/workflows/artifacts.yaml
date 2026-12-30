@@ -5,6 +5,9 @@ on:
     inputs:
       release_sha:
         type: string
+    secrets:
+      CACHIX_AUTH_TOKEN:
+        required: false
 
 permissions:
   contents: read
