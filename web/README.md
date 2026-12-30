@@ -99,4 +99,4 @@ in `src/components` were installed with `dx components add button loading`.
 The [sample photo](assets/alpine-lake.jfif) comes from
 [Unsplash](https://images.unsplash.com/photo-1501785888041-af3ef285b470) under the
 [Unsplash License](https://unsplash.com/license). Inter, Anton and Oswald are distributed under
-the [SIL Open Font License](public/fonts-OFL.txt). This software is based in part on the work of the Independent JPEG Group.
+the SIL Open Font License. This software is based in part on the work of the Independent JPEG Group.
