@@ -1,6 +1,7 @@
 {
   lib,
   rustPlatform,
+  stdenv,
   target ? null,
   version,
 }:
@@ -21,5 +22,7 @@ rustPlatform.buildRustPackage (
   // lib.optionalAttrs (target != null) {
     inherit target;
     bin = "imgpipe";
+    # Cargo fingerprints the vendor path, which varies per build on Darwin.
+    cacheDependencies = stdenv.buildPlatform.isLinux;
   }
 )
