@@ -144,6 +144,8 @@ jobs:
     uses: ./.github/workflows/artifacts.yaml
     with:
       release_sha: ${{ needs.prepare.outputs.sha }}
+    secrets:
+      CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
   release:
     name: GitHub Release
@@ -174,6 +176,8 @@ jobs:
     with:
       release_sha: ${{ needs.prepare.outputs.sha }}
       tag: ${{ needs.version.outputs.tag }}
+    secrets:
+      CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
   deploy:
     name: Deploy

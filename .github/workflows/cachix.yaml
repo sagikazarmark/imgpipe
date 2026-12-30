@@ -11,6 +11,9 @@ on:
       tag:
         type: string
         required: true
+    secrets:
+      CACHIX_AUTH_TOKEN:
+        required: true
 
 permissions:
   contents: read
@@ -53,6 +56,7 @@ jobs:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
           TAG: ${{ inputs.tag }}
         run: |
+          : "${CACHIX_AUTH_TOKEN:?Missing CACHIX_AUTH_TOKEN in the cachix environment}"
           cachix push "$CACHIX_CACHE" ./result
           if [[ -n "$TAG" ]]; then
             system=$(nix eval --raw ".#${NIX_PACKAGE}.system")
