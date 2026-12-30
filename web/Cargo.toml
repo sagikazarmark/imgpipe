@@ -39,7 +39,7 @@ dioxus-primitives = { version = "0.0.1", git = "https://github.com/DioxusLabs/co
 futures-channel = "0.3"
 futures-util = "0.3"
 gloo-events = "0.2"
-gloo-timers = { version = "0.3", features = ["futures"] }
+gloo-timers = { version = "0.4", features = ["futures"] }
 js-sys = { workspace = true }
 serde-wasm-bindgen = { workspace = true }
 serde_json = { workspace = true }
