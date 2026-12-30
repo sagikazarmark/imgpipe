@@ -1,17 +1,19 @@
 # yaml-language-server: $schema=https://devenv.sh/devenv.schema.json
 inputs:
+  imgpipe:
+    url: path:.
+  nixpkgs:
+    follows: imgpipe/nixpkgs
+  rust-overlay:
+    follows: imgpipe/rust-overlay
+  dioxus:
+    follows: imgpipe/dioxus
+  portable-rust:
+    follows: imgpipe/portable-rust
   extras:
     url: github:sagikazarmark/devenv-extras
-    overlays:
-      - default
-  nixpkgs:
-    url: github:cachix/devenv-nixpkgs/rolling
-  rust-overlay:
-    url: github:oxalica/rust-overlay
     inputs:
       nixpkgs:
         follows: nixpkgs
   nixpkgs-multiverse:
     url: github:fzakaria/nixpkgs-multiverse
-imports:
-  - extras/modules

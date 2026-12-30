@@ -1,42 +1,21 @@
 # imgpipe-cli
 
-[![ci](https://img.shields.io/github/actions/workflow/status/sagikazarmark/imgpipe/ci.yaml?style=flat-square&label=ci)](https://github.com/sagikazarmark/imgpipe/actions/workflows/ci.yaml)
-[![openssf scorecard](https://api.securityscorecards.dev/projects/github.com/sagikazarmark/imgpipe/badge?style=flat-square&label=openssf%20scorecard)](https://securityscorecards.dev/viewer/?uri=github.com/sagikazarmark/imgpipe)
 [![crates.io](https://img.shields.io/crates/v/imgpipe-cli?style=flat-square)](https://crates.io/crates/imgpipe-cli)
+[![Rust version](https://img.shields.io/crates/msrv/imgpipe-cli?style=flat-square)](https://crates.io/crates/imgpipe-cli)
 
-`imgpipe`, a command-line tool that runs, validates and explains
-[imgpipe](https://crates.io/crates/imgpipe) pipeline files: decode images,
-run an ordered list of steps (resize, crop, pad, trim, rotate, flip, adjust,
-sharpen, text), encode one or more outputs.
+**Run, validate and explain image pipeline files from the command line.**
 
-## Installation
+Part of [imgpipe](https://github.com/sagikazarmark/imgpipe).
 
-Requires Rust **1.89 or later** and a C compiler (see below).
+## Quick start
 
-```shell
+Requires Rust **1.89 or later** and a C compiler.
+
+```bash
 cargo install imgpipe-cli
 ```
 
-### Features and licences
-
-The binary is built with imgpipe's `png`, `jpeg`, `webp`, `gif`, `overlay`,
-`schemars` and `png-optimize` features. `png-optimize` compiles libdeflate
-(C), so installing needs a C compiler. The JPEG encoder is based in part on
-the work of the Independent JPEG Group.
-
-## Usage
-
-```shell
-imgpipe run -c pipeline.toml in.jpg -o out.webp            # one output, format from the extension
-imgpipe run -c pipeline.toml 'raw/*.jpg' --out-dir dist/   # every [[outputs]] entry
-imgpipe run -c pipeline.toml in.jpg -o out.png --font anton=Anton-Regular.ttf --var caption=hi
-imgpipe validate -c pipeline.toml --input 4000x3000        # parameters, encoders, memory
-imgpipe explain -c pipeline.toml                           # resolved steps and sizes
-imgpipe schema > pipeline.schema.json                      # JSON Schema for editor completion
-imgpipe --help
-```
-
-A pipeline file (TOML, or JSON by extension):
+Save this pipeline as `pipeline.toml`:
 
 ```toml
 version = 1
@@ -60,17 +39,41 @@ format = "png"
 tail = [{ op = "resize", max_long_side = 320 }]
 ```
 
-`run` processes inputs in parallel (`--jobs`), prints one line per output (or
-JSON with `--format json`) and exits non-zero if any input failed. With `-o`,
+Run it on a JPEG in the same directory:
+
+```bash
+imgpipe run -c pipeline.toml in.jpg --out-dir dist/
+```
+
+This writes a lossless WebP and a PNG thumbnail under `dist/in/`.
+
+## Examples
+
+```bash
+imgpipe run -c pipeline.toml in.jpg -o out.webp            # one output, format from the extension
+imgpipe run -c pipeline.toml 'raw/*.jpg' --out-dir dist/   # every [[outputs]] entry
+imgpipe run -c pipeline.toml in.jpg -o out.png --font anton=Anton-Regular.ttf --var caption=hi
+imgpipe validate -c pipeline.toml --input 4000x3000        # parameters, encoders, memory
+imgpipe explain -c pipeline.toml                           # resolved steps and sizes
+imgpipe schema > pipeline.schema.json                      # JSON Schema for editor completion
+imgpipe --help
+```
+
+Pipeline files can also be JSON (`.json`). `run` processes inputs in parallel
+(`--jobs`), prints one line per output (or JSON with `--format json`) and
+exits non-zero if any input failed. With `-o`,
 the first `[[outputs]]` entry of the output's format, if any, supplies its
 extra steps and encoder settings.
 
 See the [imgpipe README](https://crates.io/crates/imgpipe) for the steps,
 their parameters and defaults.
 
-## Development
+## Compatibility
 
-See the [repository README](https://github.com/sagikazarmark/imgpipe#development) for the shared checks.
+The binary is built with imgpipe's `png`, `jpeg`, `webp`, `gif`, `overlay`,
+`schemars` and `png-optimize` features. `png-optimize` compiles libdeflate
+(C), so installing needs a C compiler. This software is based in part on
+the work of the Independent JPEG Group.
 
 ## License
 

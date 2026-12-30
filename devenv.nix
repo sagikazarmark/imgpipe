@@ -1,38 +1,25 @@
 {
-  pkgs,
+  inputs,
   lib,
-  config,
+  pkgs,
   ...
 }:
 
+let
+  inherit (inputs.imgpipe.packages.${pkgs.stdenv.hostPlatform.system}) imgpipe;
+  releaseTargets = with inputs.portable-rust.lib.targets; [
+    aarch64-darwin
+    aarch64-linux-glibc
+    x86_64-linux-glibc
+    x86_64-linux-musl
+  ];
+in
 {
-  dioxus = {
-    enable = true;
-
-    cargoLock = ./web/Cargo.lock;
-
-    serve = {
-      enable = true;
-      directory = "web";
-      extraArgs = [
-        "--platform"
-        "web"
-      ];
-    };
-  };
-  wrangler.enable = true;
-
-  tasks."web:prepare" = {
-    exec = "just web-prepare";
-    before = [
-      "devenv:processes:dioxus"
-      "devenv:processes:css"
-    ];
-  };
-  processes.css = {
-    exec = "npm run watch";
-    cwd = "${config.devenv.root}/web";
-  };
+  imports = [
+    inputs.dioxus.devenvModules.default
+    (inputs.extras + "/modules/integrations/browsers.nix")
+    ./web/_devenv.nix
+  ];
 
   env = {
     # The C codecs (`webp-libwebp`, `png-optimize`) for wasm32-unknown-unknown:
@@ -47,14 +34,12 @@
   packages = with pkgs; [
     just
 
+    cargo-audit
     cargo-deny
     cargo-hack
     cargo-semver-checks
     cargo-release
     cargo-fuzz
-
-    # Web assets and the wasm32 tests (wasm-bindgen-test-runner).
-    nodejs
 
     # MozJPEG's x86 SIMD (`jpeg-mozjpeg`). Without it mozjpeg-sys still
     # builds, in plain C.
@@ -66,10 +51,6 @@
     channel = "stable";
     # Rust 1.95–1.98 miscompile wasm SIMD U8x4 alpha division (rust#157456).
     version = lib.mkDefault "1.100.0";
-    wasm = {
-      enable = true;
-      wasm-bindgen-test-runner.enable = true;
-    };
   };
 
   profiles = {
@@ -78,6 +59,20 @@
     msrv.module = {
       languages.rust.version = lib.versions.pad 3 (fromTOML (builtins.readFile ./Cargo.toml))
       .workspace.package.rust-version;
+    };
+  };
+
+  outputs.release = inputs.extras.lib.mkReleaseArtifacts pkgs {
+    inherit (imgpipe) version;
+    name = imgpipe.pname;
+    binaries = lib.genAttrs' releaseTargets (target: {
+      name = target.rustTarget;
+      value = imgpipe.override { inherit target; };
+    });
+    archive.extraFiles = {
+      LICENSE-APACHE = ./LICENSE-APACHE;
+      LICENSE-MIT = ./LICENSE-MIT;
+      "README.md" = ./README.md;
     };
   };
 }

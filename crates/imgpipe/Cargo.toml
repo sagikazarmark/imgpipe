@@ -12,10 +12,9 @@ categories = ["multimedia::images", "graphics", "wasm"]
 [features]
 default = ["png", "jpeg", "webp"]
 # Each format feature enables its pure-Rust decoder and, where we have one,
-# its encoder. Features are additive; C codecs get their own features later.
+# its encoder. Features are additive; C codecs have their own features.
 png = ["image/png", "dep:png", "dep:moxcms"]
-# Lossless PNG optimization with oxipng. Links libdeflate (C): native only;
-# browsers get PNG optimization from a platform encoder, like lossy WebP.
+# Lossless PNG optimization with oxipng. Links libdeflate (C); see `wasm-libc-shim`.
 png-optimize = ["png", "dep:oxipng"]
 jpeg = ["image/jpeg", "dep:jpeg-encoder", "dep:moxcms"]
 # Progressive, trellis-quantized JPEG through MozJPEG (C, statically linked),
@@ -51,36 +50,30 @@ schemars = ["dep:schemars"]
 
 [dependencies]
 # "std" without the default extras; never "rayon" (threads on wasm).
-fast_image_resize = { version = "6.1", default-features = false, features = [
-    "std",
-] }
+fast_image_resize = { version = "6.1", default-features = false, features = ["std"] }
+gif = { version = "0.14", default-features = false, features = ["std"], optional = true }
+harfrust = { version = "0.16", optional = true }
 image = { version = "0.25", default-features = false }
+image-webp = { version = "0.2", optional = true }
+jpeg-encoder = { version = "0.7", optional = true }
 # Transcendental functions in pure Rust: the same results on every target
 # (std calls the platform libm natively and compiler-builtins on wasm).
 libm = "0.2"
+libwebp-sys = { version = "0.14", default-features = false, optional = true }
 # Not the 0.8 that `image` 0.25 pulls in (for its CICP code, which we don't
 # call), although sharing it would save a build: 0.8.1 has no budget for
 # localized-text tags, and a crafted 440 KB ICC profile makes it allocate
 # gigabytes (an abort), where 0.9 rejects it. Decoding feeds it untrusted
 # profiles.
 moxcms = { version = "0.9", optional = true }
-serde.workspace = true
-# Keep JSON fields before `version` verbatim until we know how to parse them.
-serde_json = { version = "1", features = ["raw_value"] }
-thiserror = "2"
-
-gif = { version = "0.14", optional = true, default-features = false, features = ["std"] }
-image-webp = { version = "0.2", optional = true }
-jpeg-encoder = { version = "0.7", optional = true }
-libwebp-sys = { version = "0.14", default-features = false, optional = true }
 oxipng = { version = "10.2", default-features = false, optional = true }
-harfrust = { version = "0.16", optional = true }
 png = { version = "0.18", optional = true }
 schemars = { version = "1", optional = true }
-tiny-skia = { version = "0.12", default-features = false, features = [
-    "std",
-    "simd",
-], optional = true }
+serde = { workspace = true }
+# Keep JSON fields before `version` verbatim until we know how to parse them.
+serde_json = { workspace = true, features = ["raw_value"] }
+thiserror = "2"
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"], optional = true }
 unicode-linebreak = { version = "0.1", optional = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -89,7 +82,7 @@ mozjpeg = { version = "0.10", optional = true }
 [dev-dependencies]
 moxcms = "0.9"
 png = "0.18"
-toml = "1"
+toml = { workspace = true }
 
 [target.'cfg(target_arch = "wasm32")'.dev-dependencies]
 wasm-bindgen-test = "0.3"
@@ -106,6 +99,8 @@ required-features = ["jpeg-mozjpeg"]
 name = "overlay"
 required-features = ["overlay", "png"]
 
+[lints]
+workspace = true
 
 # Only `overlay` and `schemars` add public API (types, impls); the codec
 # features change behaviour, not items. The C codecs (`png-optimize`,
@@ -113,4 +108,3 @@ required-features = ["overlay", "png"]
 # build that could break the docs build.
 [package.metadata.docs.rs]
 features = ["gif", "overlay", "schemars"]
-rustdoc-args = ["--cfg", "docsrs"]

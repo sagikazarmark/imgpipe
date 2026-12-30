@@ -1,0 +1,66 @@
+name: Deploy
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        description: Cloudflare deployment target (preview or production)
+        type: string
+        required: true
+      sha:
+        description: Commit used to build the web artifact
+        type: string
+        required: true
+
+jobs:
+  deploy:
+    name: ${{ inputs.target }}
+    runs-on: ubuntu-latest
+    environment:
+      name: ${{ inputs.target }}
+      url: ${{ steps.preview.outputs.url || steps.production.outputs.url }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: Set up devenv
+        uses: sagikazarmark/setup-devenv@e37feb35a23781b60257c52d6ecdffb1dfbd3247 # v0.5.0
+
+      - name: Download web bundle
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: web
+          path: web/dist/public
+
+      - name: Install Cloudflare CLI and Wrangler
+        shell: devenv shell -- bash -eo pipefail {0}
+        run: just web install
+
+      - name: Authenticate to Cloudflare
+        uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2
+        with:
+          url: https://cloudflare-sts-api.mark-sagikazar.workers.dev
+          scopes: worker.deploy
+
+      - name: Deploy preview
+        if: inputs.target == 'preview'
+        id: preview
+        uses: sagikazarmark/actions/cf-preview@6d191e1739d38281bacf368eb8ebae1664681b22 # v0.2.0
+        with:
+          working-directory: web
+          shell: devenv shell -- bash -eo pipefail {0}
+          preview-name: ${{ github.event_name == 'push' && 'main' || '' }}
+          comment: ${{ github.event_name == 'pull_request' }}
+
+      - name: Deploy to production
+        if: inputs.target == 'production'
+        id: production
+        uses: sagikazarmark/actions/cf-deploy@6d191e1739d38281bacf368eb8ebae1664681b22 # v0.2.0
+        with:
+          working-directory: web
+          shell: devenv shell -- bash -eo pipefail {0}
+          message: ${{ inputs.sha }}

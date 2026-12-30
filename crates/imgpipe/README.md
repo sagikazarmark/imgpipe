@@ -1,18 +1,18 @@
 # imgpipe
 
-[![ci](https://img.shields.io/github/actions/workflow/status/sagikazarmark/imgpipe/ci.yaml?style=flat-square&label=ci)](https://github.com/sagikazarmark/imgpipe/actions/workflows/ci.yaml)
-[![openssf scorecard](https://api.securityscorecards.dev/projects/github.com/sagikazarmark/imgpipe/badge?style=flat-square&label=openssf%20scorecard)](https://securityscorecards.dev/viewer/?uri=github.com/sagikazarmark/imgpipe)
 [![crates.io](https://img.shields.io/crates/v/imgpipe?style=flat-square)](https://crates.io/crates/imgpipe)
 [![docs.rs](https://img.shields.io/docsrs/imgpipe?style=flat-square)](https://docs.rs/imgpipe)
+[![Rust version](https://img.shields.io/crates/msrv/imgpipe?style=flat-square)](https://crates.io/crates/imgpipe)
 
-A linear image pipeline for native targets and `wasm32-unknown-unknown`:
-decode untrusted bytes, run an ordered list of serializable steps (resize,
-crop, pad, trim, rotate, flip, adjust, sharpen, text), encode one or more
-outputs. The core does no I/O; callers bring bytes, fonts and a place to put
+**Run serializable image pipelines on native targets and `wasm32-unknown-unknown`.**
+
+Part of [imgpipe](https://github.com/sagikazarmark/imgpipe).
+
+The core does no I/O; callers bring bytes, fonts and a place to put
 the results. The default features are pure Rust, but the default `jpeg`
 feature carries an attribution duty: programs that ship it must say "this
 software is based in part on the work of the Independent JPEG Group" in
-their documentation (see [Features](#features)).
+their documentation (see [Feature flags](#feature-flags)).
 
 - Pixels are 8-bit sRGB with straight alpha at rest; filtering steps work in
   16-bit linear light with premultiplied alpha.
@@ -25,49 +25,15 @@ their documentation (see [Features](#features)).
   lays out in a resolution-independent space, so a preview and a full-size
   export break lines identically.
 
-Version 0.1 (unreleased). Until 1.0, breaking changes bump the minor version
-(0.1 → 0.2). See the crate docs ("Stability") for which types are
-`#[non_exhaustive]` and which are plain data.
+## Quick start
 
-## Installation
+Add the library and a TOML parser to a Rust 1.89 or later project:
 
-Requires Rust **1.89 or later**.
-
-```toml
-[dependencies]
-imgpipe = "0.1"
+```bash
+cargo add imgpipe toml
 ```
 
-To draw text, enable `overlay`. Pipeline files are plain Serde data: the examples
-below read them with [`toml`](https://docs.rs/toml).
-
-```toml
-[dependencies]
-imgpipe = { version = "0.1", features = ["overlay"] }
-toml = "1"
-```
-
-### Features
-
-| Feature | Default | What it adds | C code | Licence notes |
-| --- | --- | --- | --- | --- |
-| `png` | on | PNG decode and encode (`png`) | no | MIT/Apache-2.0 |
-| `jpeg` | on | JPEG decode (`image`) and encode (`jpeg-encoder`) | no | `jpeg-encoder` is `(MIT OR Apache-2.0) AND IJG`: its DCT is ported from IJG code. Binaries must say "this software is based in part on the work of the Independent JPEG Group" in their documentation |
-| `webp` | on | WebP decode (lossy and lossless) and lossless encode (`image-webp`) | no | MIT/Apache-2.0 |
-| `gif` | off | GIF decode, including animations | no | MIT/Apache-2.0 |
-| `overlay` | off | Laying out and drawing text: `FontRegistry`, `TextRenderer`, `draw_onto`, and running `text` steps (`harfrust`, `tiny-skia`, `unicode-linebreak`). Without it, text steps still parse but fail validation | no | MIT, BSD-3-Clause, Apache-2.0 |
-| `schemars` | off | `schemars::JsonSchema` for pipeline files | no | MIT |
-| `png-optimize` | off | Smaller PNGs through oxipng when `optimize` is set | yes: libdeflate | oxipng MIT, libdeflate MIT |
-| `jpeg-mozjpeg` | off | Progressive, trellis-quantized JPEG through MozJPEG when `optimize` is set. Native only: on wasm it does nothing. libjpeg reports errors by unwinding, which the encoder turns into an `Error`; a binary built with `panic = "abort"` aborts on such an error instead | yes: MozJPEG, statically linked | `IJG AND BSD-3-Clause AND Zlib`: binaries need the IJG sentence above and the BSD-3-Clause notices of libjpeg-turbo and MozJPEG |
-| `webp-libwebp` | off | Lossy (and better lossless) WebP encoding through libwebp | yes: libwebp, statically linked | libwebp is BSD-3-Clause with Google's patent grant: binaries must reproduce its copyright notice, conditions and disclaimer |
-| `wasm-libc-shim` | off | `malloc`, `calloc`, `realloc`, `free` and `qsort` for the C codecs on wasm (see below) | no | |
-
-Features are additive. The C features need a C compiler (and `nasm` for
-MozJPEG's x86 SIMD; without it MozJPEG builds in plain C).
-
-## Usage
-
-### A pipeline from TOML
+Place `in.jpg` in the project directory and put this in `src/main.rs`:
 
 ```rust,no_run
 use imgpipe::config::PipelineFile;
@@ -75,8 +41,9 @@ use imgpipe::{
     Ctx, DecodeOptions, EncodeOptions, Encoders, Format, Limits, MemoryBudget, decode,
 };
 
-let file: PipelineFile = toml::from_str(
-    r#"
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let file: PipelineFile = toml::from_str(
+        r#"
 version = 1
 
 [[steps]]
@@ -87,19 +54,32 @@ max_long_side = 1600
 op = "sharpen"
 amount = 0.3
 "#,
-)?;
-// One set of size limits for decoding and for every step's output.
-let limits = Limits::default();
-let budget = MemoryBudget::bytes(512 << 20);
-let input = decode(&std::fs::read("in.jpg")?, &DecodeOptions::default().with_limits(limits).with_budget(budget))?;
-let cx = Ctx::new()
-    .with_limits(limits)
-    .with_budget(budget); // what this process may spend on pixels
-let output = file.pipeline.run(input, &cx)?;
-let webp = Encoders::builtin().encode(&output, &EncodeOptions::new(Format::Webp).lossless(true))?;
-std::fs::write("out.webp", webp)?;
-# Ok::<(), Box<dyn std::error::Error>>(())
+    )?;
+    // One set of size limits for decoding and for every step's output.
+    let limits = Limits::default();
+    let budget = MemoryBudget::bytes(512 << 20);
+    let options = DecodeOptions::default().with_limits(limits).with_budget(budget);
+    let input = decode(&std::fs::read("in.jpg")?, &options)?;
+    let cx = Ctx::new().with_limits(limits).with_budget(budget);
+    let output = file.pipeline.run(input, &cx)?;
+    let webp = Encoders::builtin().encode(
+        &output,
+        &EncodeOptions::new(Format::Webp).lossless(true),
+    )?;
+    std::fs::write("out.webp", webp)?;
+    Ok(())
+}
 ```
+
+```bash
+cargo run
+```
+
+This writes a resized, sharpened image to `out.webp` using lossless WebP.
+
+## Examples
+
+### Pipeline limits and defaults
 
 `Pipeline::validate` returns the plan (sizes, peak memory) or every problem
 at once. `Pipeline::run` validates first and refuses to start when the input
@@ -292,6 +272,10 @@ carries the `std::io::Error` and the path) or `Error::OutputName`.
 
 ### Text
 
+```bash
+cargo add imgpipe --features overlay
+```
+
 A `text` step draws boxes with fonts from the `Ctx` (`Ctx::with_fonts`,
 feature `overlay`); `{name}` placeholders are filled from `Ctx::with_vars` (a
 `HashMap` or `BTreeMap` of strings) in one pass (unknown names stay as
@@ -397,7 +381,27 @@ assert_eq!(encoders.find(&opts).unwrap().id().name, "browser-avif");
 
 See the [API documentation](https://docs.rs/imgpipe) for details.
 
-## WebAssembly
+## Feature flags
+
+| Feature | Default | What it adds | C code | Licence notes |
+|---|:---:|---|---|---|
+| `png` | ✅ | PNG decode and encode (`png`) | no | MIT/Apache-2.0 |
+| `jpeg` | ✅ | JPEG decode (`image`) and encode (`jpeg-encoder`) | no | `jpeg-encoder` is `(MIT OR Apache-2.0) AND IJG`: its DCT is ported from IJG code. Binaries must say "this software is based in part on the work of the Independent JPEG Group" in their documentation |
+| `webp` | ✅ | WebP decode (lossy and lossless) and lossless encode (`image-webp`) | no | MIT/Apache-2.0 |
+| `gif` | | GIF decode, including animations | no | MIT/Apache-2.0 |
+| `overlay` | | Laying out and drawing text: `FontRegistry`, `TextRenderer`, `draw_onto`, and running `text` steps (`harfrust`, `tiny-skia`, `unicode-linebreak`). Without it, text steps still parse but fail validation | no | MIT, BSD-3-Clause, Apache-2.0 |
+| `schemars` | | `schemars::JsonSchema` for pipeline files | no | MIT |
+| `png-optimize` | | Smaller PNGs through oxipng when `optimize` is set | yes: libdeflate | oxipng MIT, libdeflate MIT |
+| `jpeg-mozjpeg` | | Progressive, trellis-quantized JPEG through MozJPEG when `optimize` is set. Native only: on wasm it does nothing. libjpeg reports errors by unwinding, which the encoder turns into an `Error`; a binary built with `panic = "abort"` aborts on such an error instead | yes: MozJPEG, statically linked | `IJG AND BSD-3-Clause AND Zlib`: binaries need the IJG sentence above and the BSD-3-Clause notices of libjpeg-turbo and MozJPEG |
+| `webp-libwebp` | | Lossy (and better lossless) WebP encoding through libwebp | yes: libwebp, statically linked | libwebp is BSD-3-Clause with Google's patent grant: binaries must reproduce its copyright notice, conditions and disclaimer |
+| `wasm-libc-shim` | | `malloc`, `calloc`, `realloc`, `free` and `qsort` for the C codecs on wasm (see below) | no | |
+
+Features are additive. The C features need a C compiler (and `nasm` for
+MozJPEG's x86 SIMD; without it MozJPEG builds in plain C).
+
+## Platform support
+
+### WebAssembly
 
 - Everything builds for `wasm32-unknown-unknown`. Nothing spawns threads.
 - Use the pinned devenv Rust 1.100.0 for SIMD builds. Avoid Rust 1.95–1.98:
@@ -428,11 +432,15 @@ The C codecs (`webp-libwebp`, `png-optimize`) also build for wasm, with:
    enable it from a library. Without the shim or another definition, linking
    fails with `undefined symbol: malloc` (and the others).
 
+## Compatibility
+
+Until 1.0, breaking changes bump the minor version. See [Stability](https://docs.rs/imgpipe/latest/imgpipe/#stability) for which types are `#[non_exhaustive]` and which are plain data.
+
 ## Command-line tool
 
 [`imgpipe-cli`](https://crates.io/crates/imgpipe-cli) (binary `imgpipe`) runs, validates and explains pipeline files:
 
-```shell
+```bash
 imgpipe run -c pipeline.toml in.jpg -o out.webp            # one output, format from the extension
 imgpipe run -c pipeline.toml 'raw/*.jpg' --out-dir dist/   # every [[outputs]] entry
 imgpipe run -c pipeline.toml in.jpg -o out.png --font anton=Anton-Regular.ttf --var caption=hi
@@ -442,43 +450,10 @@ imgpipe schema > pipeline.schema.json                      # JSON Schema for edi
 imgpipe --help
 ```
 
-## Development
+## Acknowledgements
 
-See the [repository README](https://github.com/sagikazarmark/imgpipe#development) for the shared checks.
-
-### Tests
-
-A bare `cargo test` skips `tests/overlay.rs`, which needs the `overlay`
-feature (and `png`); run tests with `--features overlay` or
-`--all-features`, as `just test` does:
-
-```shell
-cargo test --all-features       # everything (the C codecs need a C compiler)
-cargo test --features overlay   # pure Rust, including the text tests
-```
-
-### Golden images
-
-Golden images live in `tests/golden`. Comparisons allow small SIMD rounding
-differences, so the same goldens pass in wasm. After an intended change,
-regenerate them natively and review the diff:
-
-```shell
-just update-goldens
-```
-
-### WebAssembly tests
-
-The integration tests also run in wasm under Node, with
-`wasm-bindgen-test-runner` as the runner and `+simd128` (see
-`.cargo/config.toml`):
-
-```shell
-just test-wasm
-```
-
-Testing the C codecs in wasm (`--features webp-libwebp,png-optimize,wasm-libc-shim --test codecs`)
-needs the wasm C toolchain described under [WebAssembly](#webassembly); the devenv shell provides it.
+The test fonts in `tests/fonts` (Anton, Oswald) are under the SIL Open Font
+License 1.1; their licences are next to them.
 
 ## License
 
@@ -488,9 +463,6 @@ Licensed under either of
 - MIT license ([LICENSE-MIT](LICENSE-MIT) or <https://opensource.org/licenses/MIT>)
 
 at your option.
-
-The test fonts in `tests/fonts` (Anton, Oswald) are under the SIL Open Font
-License 1.1; their licences are next to them.
 
 ### Contribution
 

@@ -1,37 +1,82 @@
+set lazy
 set default-list
 set ignore-comments
 
-set shell := ["bash", "-euo", "pipefail", "-c"]
+# Run the web checks.
+ci: fmt audit deny clippy test build e2e-production
+
+# Check formatting.
+fmt:
+    cargo fmt --all --check
+
+# Audit the web lockfile.
+audit:
+    cargo audit
+
+# Check the web dependency policy.
+deny:
+    cargo deny --workspace --all-features --locked check
+
+# Lint the browser app and worker.
+clippy: build-assets
+    cargo clippy --locked --workspace --target wasm32-unknown-unknown -- -D warnings
+
+# Install locked web dependencies, including the Cloudflare CLI and Wrangler.
+install:
+    npm ci --ignore-scripts --no-audit --no-fund
+
+# Install locked dependencies and build the stylesheet and worker.
+build-assets: install css engine
+
+[private]
+css:
+    node_modules/.bin/tailwindcss -i style.css -o public/style.css --minify
 
 # Build the browser worker separately so image processing never blocks the UI.
 engine:
     cargo build --locked -p imgpipe-engine --release --target wasm32-unknown-unknown
     wasm-bindgen --target web --out-dir public/engine --out-name engine --no-typescript target/wasm32-unknown-unknown/release/imgpipe_engine.wasm
 
-css:
-    if [[ "${CI}" == "true" ]]; then npm ci; fi
-    npm run css
+# Rebuild the stylesheet when CSS or RSX classes change.
+watch-assets:
+    node_modules/.bin/tailwindcss -i style.css -o public/style.css --watch=always
 
-public: engine css
+# Serve the web app with Dioxus.
+[positional-arguments]
+serve *args:
+    dx serve --locked --web --interactive false --open false "$@"
 
-# Bundle the editor and its static assets for Cloudflare Workers.
-build: public
-    dx bundle --platform web --release --locked --out-dir dist
+# Bundle the production WebAssembly app.
+bundle: build-assets
+    dx bundle --locked --release --platform web --fullstack false --debug-symbols false --out-dir dist
 
-deploy:
-    wrangler deploy
+# Package the SPA in .cloudflare/output/v1.
+build: bundle
+    node_modules/.bin/cf build
+    test -s .cloudflare/output/v1/workers/default/assets/index.html
 
-deploy-preview pull_request commit:
-    #!/usr/bin/env bash
-    set -euo pipefail
+# Run native tests.
+test: build-assets
+    cargo test --locked --workspace
 
-    tag="$(cut -c1-7 <<<"{{ commit }}")"
-    output="$(mktemp)"
-    trap 'rm -f "$output"' EXIT
+# Run the end-to-end tests.
+[positional-arguments]
+e2e *args:
+    npm exec -- playwright test "$@"
 
-    WRANGLER_OUTPUT_FILE_PATH="$output" wrangler versions upload \
-        --tag "$tag" \
-        --message "Preview for PR #{{ pull_request }} ($tag)" \
-        --preview-alias "pr-{{ pull_request }}" >&2
+# Exercise the release bundle.
+[positional-arguments]
+e2e-production *args:
+    test -s dist/public/index.html
+    DEMO_PRODUCTION=1 npm exec -- playwright test "$@"
 
-    jq --compact-output --exit-status 'select(.type == "version-upload")' "$output"
+# Deploy the local Nix web build to Cloudflare Workers.
+[positional-arguments]
+deploy *args: install
+    @test -s ../result/public/index.html
+    # Wrangler copies directory permissions, so give it a writable copy.
+    rm -rf dist/public
+    mkdir -p dist
+    cp -R ../result/public dist/public
+    chmod -R u+w dist/public
+    node_modules/.bin/cf deploy "$@"

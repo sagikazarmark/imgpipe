@@ -1,19 +1,19 @@
+[workspace]
+resolver = "3"
+
 [package]
 name = "imgpipe-fuzz"
 version = "0.0.0"
-publish = false
 edition = "2024"
-
-[package.metadata]
-cargo-fuzz = true
+rust-version = "1.89"
+publish = false
 
 [dependencies]
 imgpipe = { path = "../crates/imgpipe", features = ["gif"] }
+
 libfuzzer-sys = "0.4"
 serde_json = "1"
 toml = "1"
-
-[workspace]
 
 [[bin]]
 name = "decode"
@@ -28,3 +28,18 @@ path = "fuzz_targets/pipeline.rs"
 test = false
 doc = false
 bench = false
+
+[lints.rust]
+unsafe_code = "forbid"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[lints.rustdoc]
+broken_intra_doc_links = "deny"
+
+[package.metadata]
+cargo-fuzz = true
+
+[package.metadata.release]
+release = false
