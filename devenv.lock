@@ -47,23 +47,6 @@
         "type": "github"
       }
     },
-    "imgpipe": {
-      "inputs": {
-        "dioxus": "dioxus",
-        "nixpkgs": "nixpkgs",
-        "portable-rust": "portable-rust",
-        "rust-overlay": "rust-overlay"
-      },
-      "locked": {
-        "path": ".",
-        "type": "path"
-      },
-      "original": {
-        "path": ".",
-        "type": "path"
-      },
-      "parent": []
-    },
     "extras": {
       "inputs": {
         "nixpkgs": [
@@ -84,19 +67,41 @@
         "type": "github"
       }
     },
-    "nixpkgs": {
+    "imgpipe": {
+      "inputs": {
+        "dioxus": "dioxus",
+        "nixpkgs": [
+          "nixpkgs"
+        ],
+        "portable-rust": "portable-rust",
+        "rust-overlay": "rust-overlay"
+      },
       "locked": {
-        "lastModified": 1797024251,
-        "narHash": "sha256-9VCZAHS3oQT7vzDKhjNkBHUmtvBx/83xRaDsR0+qYyc=",
-        "owner": "NixOS",
-        "repo": "nixpkgs",
-        "rev": "5845f98838c97f955775009bea141c8e442b692c",
+        "path": ".",
+        "type": "path"
+      },
+      "original": {
+        "path": ".",
+        "type": "path"
+      },
+      "parent": []
+    },
+    "nixpkgs": {
+      "inputs": {
+        "nixpkgs-src": "nixpkgs-src"
+      },
+      "locked": {
+        "lastModified": 1797287355,
+        "narHash": "sha256-wI7wo3NFqzx7qUjZeynMza+sk4A2P2pS/nBc8z+xpnY=",
+        "owner": "cachix",
+        "repo": "devenv-nixpkgs",
+        "rev": "b85fb0e0ef73cf33bd9411b5cb0329e107265c8d",
         "type": "github"
       },
       "original": {
-        "owner": "NixOS",
-        "ref": "nixpkgs-unstable",
-        "repo": "nixpkgs",
+        "owner": "cachix",
+        "ref": "rolling",
+        "repo": "devenv-nixpkgs",
         "type": "github"
       }
     },
@@ -115,6 +120,23 @@
         "type": "github"
       }
     },
+    "nixpkgs-src": {
+      "flake": false,
+      "locked": {
+        "lastModified": 1797024251,
+        "narHash": "sha256-9VCZAHS3oQT7vzDKhjNkBHUmtvBx/83xRaDsR0+qYyc=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "5845f98838c97f955775009bea141c8e442b692c",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixpkgs-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
     "portable-rust": {
       "inputs": {
         "nixpkgs": [
@@ -127,16 +149,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1798403350,
-        "narHash": "sha256-CJ9YlFFeggPeJvAURSKqaQKx+Iy6AQHLW6ewV0wggMk=",
+        "lastModified": 1798443515,
+        "narHash": "sha256-xg4/dO3e9ZvYpPCCMCS4vzKfPBP0Gtr8gjZUnVluHGA=",
         "owner": "sagikazarmark",
         "repo": "portable-rust.nix",
-        "rev": "c84f1fc7279c8851c665d9201f9be1c7365935ff",
+        "rev": "b309e723e634881d5593de8a1bbb17300b797738",
         "type": "github"
       },
       "original": {
         "owner": "sagikazarmark",
-        "ref": "v0.2.0",
+        "ref": "v0.3.0",
         "repo": "portable-rust.nix",
         "type": "github"
       }
@@ -148,12 +170,9 @@
           "imgpipe",
           "dioxus"
         ],
-        "imgpipe": "imgpipe",
         "extras": "extras",
-        "nixpkgs": [
-          "imgpipe",
-          "nixpkgs"
-        ],
+        "imgpipe": "imgpipe",
+        "nixpkgs": "nixpkgs",
         "nixpkgs-multiverse": "nixpkgs-multiverse",
         "portable-rust": [
           "imgpipe",

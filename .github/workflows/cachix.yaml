@@ -1,0 +1,60 @@
+name: Cachix
+
+on:
+  push:
+    branches: [main]
+  workflow_call:
+    inputs:
+      release_sha:
+        type: string
+        required: true
+      tag:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+env:
+  NIX_PACKAGE: imgpipe
+
+jobs:
+  cache:
+    name: Cache CLI (${{ matrix.os }})
+    environment: cachix
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.release_sha || github.sha }}
+          persist-credentials: false
+
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - uses: cachix/cachix-action@982fc1dcbd6f7b2fc2fffb14df5755bd482f4a1d # v18.0.0
+        with:
+          name: ${{ vars.CACHIX_CACHE }}
+          # Push only the CLI closure, synchronously before pinning.
+          skipPush: true
+
+      - name: Build and verify the native CLI
+        run: |
+          nix build --no-update-lock-file ".#$NIX_PACKAGE"
+          "./result/bin/$NIX_PACKAGE" --version
+
+      - name: Push to Cachix and pin releases
+        env:
+          CACHIX_CACHE: ${{ vars.CACHIX_CACHE }}
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          cachix push "$CACHIX_CACHE" ./result
+          if [[ -n "$TAG" ]]; then
+            system=$(nix eval --raw ".#${NIX_PACKAGE}.system")
+            cachix pin "$CACHIX_CACHE" "$NIX_PACKAGE-$TAG-$system" ./result --keep-revisions 1
+          fi

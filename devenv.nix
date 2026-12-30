@@ -7,6 +7,14 @@
 
 let
   inherit (inputs.imgpipe.packages.${pkgs.stdenv.hostPlatform.system}) imgpipe;
+  # Releases use the project toolchain even when the MSRV shell is active.
+  toolchain =
+    (inputs.rust-overlay.lib.mkRustBin { } pkgs).fromRustupToolchainFile
+      ./rust-toolchain.toml;
+  portableRustPlatform = inputs.portable-rust.lib.makePortableRustPlatform {
+    inherit pkgs;
+    rustToolchain = toolchain.override { extensions = [ ]; };
+  };
   releaseTargets = with inputs.portable-rust.lib.targets; [
     aarch64-darwin
     aarch64-linux-glibc
@@ -48,18 +56,13 @@ in
 
   languages.rust = {
     enable = true;
-    channel = "stable";
-    # Rust 1.95–1.98 miscompile wasm SIMD U8x4 alpha division (rust#157456).
-    version = lib.mkDefault "1.100.0";
+    toolchainFile = lib.mkDefault ./rust-toolchain.toml;
   };
 
-  profiles = {
-    # The minimum supported Rust version (`rust-version` in Cargo.toml) in
-    # place of the latest stable.
-    msrv.module = {
-      languages.rust.version = lib.versions.pad 3 (fromTOML (builtins.readFile ./Cargo.toml))
-      .workspace.package.rust-version;
-    };
+  profiles.msrv.module.languages.rust = {
+    toolchainFile = null;
+    channel = "stable";
+    version = lib.versions.pad 3 (lib.importTOML ./Cargo.toml).workspace.package.rust-version;
   };
 
   outputs.release = inputs.extras.lib.mkReleaseArtifacts pkgs {
@@ -67,7 +70,10 @@ in
     name = imgpipe.pname;
     binaries = lib.genAttrs' releaseTargets (target: {
       name = target.rustTarget;
-      value = imgpipe.override { inherit target; };
+      value = imgpipe.override {
+        rustPlatform = portableRustPlatform;
+        inherit target;
+      };
     });
     archive.extraFiles = {
       LICENSE-APACHE = ./LICENSE-APACHE;

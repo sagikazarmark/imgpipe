@@ -167,6 +167,14 @@ jobs:
           PRERELEASE: ${{ needs.version.outputs.prerelease }}
         run: gh release create "$TAG" --verify-tag --generate-notes --prerelease="$PRERELEASE" assets/*.tar.gz
 
+  cachix:
+    name: Cachix
+    needs: [version, prepare, release]
+    uses: ./.github/workflows/cachix.yaml
+    with:
+      release_sha: ${{ needs.prepare.outputs.sha }}
+      tag: ${{ needs.version.outputs.tag }}
+
   deploy:
     name: Deploy
     needs: [version, prepare, release]
