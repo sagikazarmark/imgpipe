@@ -25,15 +25,35 @@ clippy: build-assets
 install:
     npm ci --ignore-scripts --no-audit --no-fund
 
-# Install locked dependencies and build the stylesheet and worker.
-build-assets: install css engine
+# Install locked dependencies and build the stylesheet, fonts and worker.
+build-assets: fonts css engine
 
 [private]
 css:
     node_modules/.bin/tailwindcss -i style.css -o public/style.css --minify
 
+google_fonts := "https://raw.githubusercontent.com/google/fonts/d50d12f162efc7bde4ce60f64b03949c56c9f317/ofl"
+
+# Prepare the UI and worker fonts in fonts/.
+fonts: install ui-font worker-fonts
+
+[private]
+ui-font:
+    mkdir -p fonts
+    cp node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2 fonts/inter.woff2
+
+# Download the worker's TTFs when missing or older than the justfile.
+[private]
+worker-fonts:
+    mkdir -p fonts
+    test fonts/anton.ttf -nt justfile || curl -fsSL --remove-on-error -o fonts/anton.ttf '{{google_fonts}}/anton/Anton-Regular.ttf'
+    test fonts/oswald.ttf -nt justfile || curl -fsSL --remove-on-error -o fonts/oswald.ttf '{{google_fonts}}/oswald/Oswald%5Bwght%5D.ttf'
+
 # Build the browser worker separately so image processing never blocks the UI.
-engine:
+engine: worker-fonts build-engine
+
+[private]
+build-engine:
     cargo build --locked -p imgpipe-engine --release --target wasm32-unknown-unknown
     wasm-bindgen --target web --out-dir public/engine --out-name engine --no-typescript target/wasm32-unknown-unknown/release/imgpipe_engine.wasm
 
