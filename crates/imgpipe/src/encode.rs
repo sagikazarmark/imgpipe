@@ -656,6 +656,7 @@ mod libwebp_impl {
             // uninitialised field is undefined behaviour.
             let mut writer = std::mem::MaybeUninit::<w::WebPMemoryWriter>::zeroed();
             // The advanced API writes no metadata (EXIF, XMP, ICC) unless asked.
+            #[expect(unsafe_code, reason = "libwebp's advanced encoding API is C FFI")]
             let bytes = unsafe {
                 w::WebPMemoryWriterInit(writer.as_mut_ptr());
                 let mut writer = writer.assume_init();

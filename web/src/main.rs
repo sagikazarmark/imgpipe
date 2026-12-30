@@ -41,6 +41,8 @@ fn App() -> Element {
     };
 
     rsx! {
+        document::Link { rel: "icon", href: "/logo.svg" }
+        document::Stylesheet { href: "/style.css" }
         document::Style {
             "@font-face {{
                 font-family: Inter;

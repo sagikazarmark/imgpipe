@@ -1,5 +1,7 @@
 /node_modules/
 /dist/
+/.cloudflare/
+/build/
 /.wrangler/
 /public/engine/
 /public/style.css

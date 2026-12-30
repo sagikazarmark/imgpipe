@@ -56,6 +56,7 @@ pub mod steps;
 pub mod variants;
 
 #[cfg(any(test, all(target_arch = "wasm32", feature = "wasm-libc-shim")))]
+#[expect(unsafe_code, reason = "C ABI allocator and qsort for the WASM codecs")]
 mod c_runtime;
 
 pub use color::Color;

@@ -1,43 +1,90 @@
-[package]
-name = "imgpipe-web"
-version = "0.1.0"
-edition = "2024"
-publish = false
-
 # Keep the app's toolchain and dependencies independent of the published crates' MSRV.
 [workspace]
-members = ["engine", "protocol"]
 resolver = "3"
+members = ["engine", "protocol"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.89"
+license = "MIT OR Apache-2.0"
 
 [workspace.dependencies]
 imgpipe = { path = "../crates/imgpipe", default-features = false }
 imgpipe-protocol = { path = "protocol" }
-serde_json = "1"
+
+js-sys = "0.3"
 serde = { version = "1", features = ["derive"] }
 serde-wasm-bindgen = "0.6"
-js-sys = "0.3"
-web-sys = { version = "0.3", features = ["Blob", "BlobPropertyBag", "MessagePort"] }
+serde_json = "1"
+# Match the wasm-bindgen CLI used for the editor and its worker.
 wasm-bindgen = "=0.2.130"
+web-sys = { version = "0.3", features = ["Blob", "BlobPropertyBag", "MessagePort"] }
+
+[package]
+name = "imgpipe-web"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
 
 [dependencies]
+imgpipe = { workspace = true }
+imgpipe-protocol = { workspace = true }
+
 dioxus = { version = "0.7.10", features = ["web"] }
 dioxus-icons = "0.1"
-dioxus-primitives = { git = "https://github.com/DioxusLabs/components", rev = "8db95e8d6e024f3181547100ba74724db0793780", version = "0.0.1", default-features = false, features = ["router"] }
-imgpipe.workspace = true
-imgpipe-protocol.workspace = true
+dioxus-primitives = { version = "0.0.1", git = "https://github.com/DioxusLabs/components", rev = "8db95e8d6e024f3181547100ba74724db0793780", default-features = false, features = ["router"] }
 futures-channel = "0.3"
 futures-util = "0.3"
 gloo-events = "0.2"
 gloo-timers = { version = "0.3", features = ["futures"] }
-js-sys.workspace = true
-serde_json.workspace = true
-serde-wasm-bindgen.workspace = true
-wasm-bindgen.workspace = true
+js-sys = { workspace = true }
+serde-wasm-bindgen = { workspace = true }
+serde_json = { workspace = true }
+wasm-bindgen = { workspace = true }
 wasm-bindgen-futures = "0.4"
 web-sys = { workspace = true, features = [
-    "CanvasRenderingContext2d", "DataTransfer", "Document", "DomRect", "DragEvent",
-    "Element", "File", "HtmlAnchorElement", "HtmlCanvasElement", "HtmlDialogElement",
-    "HtmlInputElement", "ImageBitmap", "ImageData", "KeyboardEvent", "MessageChannel", "MessageEvent", "NodeList",
-    "PointerEvent", "Response", "ScrollIntoViewOptions", "ScrollLogicalPosition",
-    "Url", "Window", "Worker", "WorkerOptions", "WorkerType",
+    "CanvasRenderingContext2d",
+    "DataTransfer",
+    "Document",
+    "DomRect",
+    "DragEvent",
+    "Element",
+    "File",
+    "HtmlAnchorElement",
+    "HtmlCanvasElement",
+    "HtmlDialogElement",
+    "HtmlInputElement",
+    "ImageBitmap",
+    "ImageData",
+    "KeyboardEvent",
+    "MessageChannel",
+    "MessageEvent",
+    "NodeList",
+    "PointerEvent",
+    "Response",
+    "ScrollIntoViewOptions",
+    "ScrollLogicalPosition",
+    "Url",
+    "Window",
+    "Worker",
+    "WorkerOptions",
+    "WorkerType",
 ] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[workspace.lints.rustdoc]
+broken_intra_doc_links = "deny"
+
+[lints]
+workspace = true
+
+[workspace.metadata.release]
+release = false

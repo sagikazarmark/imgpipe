@@ -1,3 +1,4 @@
+set lazy
 set default-list
 set ignore-comments
 
@@ -8,7 +9,10 @@ mod web
 wasm_target := "wasm32-unknown-unknown"
 
 # Run all CI jobs (except msrv, which needs its own toolchain: `devenv --profile msrv shell -- just msrv`).
-ci: fmt clippy test test-wasm features doc deny package
+ci: ci-lib web::ci
+
+# Run the library and CLI checks.
+ci-lib: fmt clippy test test-wasm features doc audit deny package
 
 # Check formatting.
 fmt:
@@ -41,10 +45,15 @@ features:
     cargo hack check -p imgpipe --each-feature --no-dev-deps
     cargo hack check -p imgpipe --each-feature --no-dev-deps --target {{ wasm_target }}
 
-# Build the docs as docs.rs would (all features, warnings are errors).
+# Build the docs with the docs.rs features and with all features.
 [env("RUSTDOCFLAGS", "--deny warnings")]
 doc:
+    cargo doc --locked --no-deps -p imgpipe --features gif,overlay,schemars
     cargo doc --workspace --no-deps --all-features --locked
+
+# Audit Cargo.lock for vulnerable crates.
+audit:
+    cargo audit
 
 # Check dependencies (advisories, licences, sources).
 deny:

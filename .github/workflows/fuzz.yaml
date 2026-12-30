@@ -25,12 +25,12 @@ jobs:
           persist-credentials: false
 
       - name: Set up devenv
-        uses: sagikazarmark/setup-devenv@c36f9e57ca50ee1a6dad1a05a1a684e321f8096a # v0.3.0
+        uses: sagikazarmark/setup-devenv@e37feb35a23781b60257c52d6ecdffb1dfbd3247 # v0.5.0
 
-      - name: "foo"
+      - name: Generate seeds
         run: devenv shell -- cargo run --locked --manifest-path fuzz/Cargo.toml --example seeds
 
-      - name: "foo"
+      - name: Run regression checks
         run: |
           devenv \
             -O languages.rust.channel:string "nightly" \
