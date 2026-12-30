@@ -32,9 +32,13 @@ build-assets: install css engine
 css:
     node_modules/.bin/tailwindcss -i style.css -o public/style.css --minify
 
-# Download and verify the worker's pinned Google Fonts files.
+google_fonts := trim(read("google-fonts.url"))
+
+# Download the worker's TTFs when missing or when the Google Fonts pin changes.
 fonts:
-    node fonts.js
+    mkdir -p fonts
+    test fonts/anton.ttf -nt google-fonts.url || curl -fsSL --remove-on-error -o fonts/anton.ttf '{{google_fonts}}/anton/Anton-Regular.ttf'
+    test fonts/oswald.ttf -nt google-fonts.url || curl -fsSL --remove-on-error -o fonts/oswald.ttf '{{google_fonts}}/oswald/Oswald%5Bwght%5D.ttf'
 
 # Build the browser worker separately so image processing never blocks the UI.
 engine: fonts build-engine
