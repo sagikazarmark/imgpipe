@@ -13,6 +13,9 @@ jobs:
   cli:
     name: CLI (${{ matrix.target }})
     runs-on: ubuntu-latest
+    environment: &cache-environment
+      name: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.release_sha) && 'cachix-ci' || '' }}
+      deployment: false
 
     strategy:
       fail-fast: false
@@ -36,6 +39,9 @@ jobs:
         uses: sagikazarmark/setup-devenv@e37feb35a23781b60257c52d6ecdffb1dfbd3247 # v0.5.0
         with:
           build-shell: "false"
+          cachix-cache: ${{ vars.CACHIX_CI_CACHE }}
+          cachix-auth-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
+          cachix-skip-push: ${{ !secrets.CACHIX_AUTH_TOKEN }}
 
       - name: Build
         id: build
@@ -57,6 +63,7 @@ jobs:
   web:
     name: Web
     runs-on: ubuntu-latest
+    environment: *cache-environment
 
     steps:
       - *checkout

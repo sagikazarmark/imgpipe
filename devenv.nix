@@ -29,6 +29,8 @@ in
     ./web/_devenv.nix
   ];
 
+  cachix.pull = [ "sagikazarmark-ci" ];
+
   env = {
     # The C codecs (`webp-libwebp`, `png-optimize`) for wasm32-unknown-unknown:
     # an unwrapped clang (the wrapped one only targets the host), llvm-ar, and
