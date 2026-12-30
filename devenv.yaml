@@ -1,9 +1,12 @@
 # yaml-language-server: $schema=https://devenv.sh/devenv.schema.json
 inputs:
+  nixpkgs:
+    url: github:cachix/devenv-nixpkgs/rolling
   imgpipe:
     url: path:.
-  nixpkgs:
-    follows: imgpipe/nixpkgs
+    inputs:
+      nixpkgs:
+        follows: nixpkgs
   rust-overlay:
     follows: imgpipe/rust-overlay
   dioxus:

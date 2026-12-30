@@ -53,16 +53,16 @@
         ]
       },
       "locked": {
-        "lastModified": 1798403350,
-        "narHash": "sha256-CJ9YlFFeggPeJvAURSKqaQKx+Iy6AQHLW6ewV0wggMk=",
+        "lastModified": 1798443515,
+        "narHash": "sha256-xg4/dO3e9ZvYpPCCMCS4vzKfPBP0Gtr8gjZUnVluHGA=",
         "owner": "sagikazarmark",
         "repo": "portable-rust.nix",
-        "rev": "c84f1fc7279c8851c665d9201f9be1c7365935ff",
+        "rev": "b309e723e634881d5593de8a1bbb17300b797738",
         "type": "github"
       },
       "original": {
         "owner": "sagikazarmark",
-        "ref": "v0.2.0",
+        "ref": "v0.3.0",
         "repo": "portable-rust.nix",
         "type": "github"
       }

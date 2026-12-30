@@ -1,0 +1,6 @@
+[toolchain]
+# Rust 1.95–1.98 miscompile wasm SIMD U8x4 alpha division (rust#157456).
+channel = "1.100.0"
+profile = "minimal"
+components = ["clippy", "rustfmt", "rust-analyzer"]
+targets = ["wasm32-unknown-unknown"]
