@@ -1,5 +1,6 @@
 {
   config,
+  inputs,
   pkgs,
   ...
 }:
@@ -9,7 +10,11 @@ let
   port = toString config.processes."web:serve".ports.http.value;
 in
 {
-  packages = [ pkgs.caddy ];
+  packages = [
+    pkgs.caddy
+    inputs.fontsource.packages.${pkgs.stdenv.hostPlatform.system}.default
+    pkgs.python3Packages.fonttools
+  ];
 
   env.PLAYWRIGHT_BASE_URL = "http://127.0.0.1:${port}";
 

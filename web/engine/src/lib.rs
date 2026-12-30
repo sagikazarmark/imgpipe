@@ -143,16 +143,10 @@ fn load_fonts(slot: &mut Option<FontRegistry>) -> Result<&FontRegistry, String> 
     }
     let mut fonts = FontRegistry::new();
     fonts
-        .register(
-            "anton",
-            include_bytes!("../../../crates/imgpipe/tests/fonts/Anton-Regular.ttf").to_vec(),
-        )
+        .register("anton", include_bytes!("../../fonts/anton.ttf").to_vec())
         .map_err(|e| e.to_string())?;
     fonts
-        .register(
-            "oswald",
-            include_bytes!("../../../crates/imgpipe/tests/fonts/Oswald[wght].ttf").to_vec(),
-        )
+        .register("oswald", include_bytes!("../../fonts/oswald.ttf").to_vec())
         .map_err(|e| e.to_string())?;
     Ok(slot.insert(fonts))
 }
@@ -190,6 +184,23 @@ impl Rendered {
 mod tests {
     use super::*;
     const IMAGE: &[u8] = include_bytes!("../../../crates/imgpipe/tests/golden/adjust.png");
+
+    #[test]
+    fn bundled_faces_cover_multiple_subsets_without_fallback() {
+        let mut slot = None;
+        let fonts = load_fonts(&mut slot).unwrap();
+        let samples = [("anton", "Árvíztűrő Việt"), ("oswald", "Őrült Привіт Việt")];
+        for (id, text) in samples {
+            let b = TextBox::new(
+                [0.0, 0.0, 1.0, 1.0],
+                text,
+                [id],
+                imgpipe::overlay::FontSize::Fixed(0.05),
+            );
+            let layout = TextRenderer::new().layout(&b, fonts, 1.0).unwrap();
+            assert!(layout.missing.is_empty(), "{id}: {:?}", layout.missing);
+        }
+    }
 
     #[test]
     fn toggling_and_editing_reuse_only_matching_prefixes() {

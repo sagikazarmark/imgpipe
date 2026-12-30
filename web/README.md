@@ -23,6 +23,21 @@ devenv up web:serve
 Open the URL printed by `dx` (normally `http://127.0.0.1:8080`). You should see
 **Drop an image here**. Restart the server after changing the worker.
 
+### Fonts
+
+`just web fonts` prepares the fonts in `web/fonts/` as part of the web build.
+The browser uses variable Inter (WOFF2). The worker embeds regular Anton and
+Oswald (TTF, weight 400). Fontsource supplies a file per character subset;
+`pyftmerge` combines them into one face per overlay font. To render an exported
+pipeline with the same fonts, pass `--font anton=web/fonts/anton.ttf --font
+oswald=web/fonts/oswald.ttf` to `imgpipe run` from the repository root.
+
+Edit [fontsource.toml](fontsource.toml) and run `fontsource sync` in `web/`
+(`fontsource sync --update` to refresh versions). Commit the manifest and
+[lockfile](fontsource.lock). Local builds use `fontsource sync --locked` and
+Nix uses the same lockfile via `fetchFonts`. The Rust integration tests keep
+their own fixtures, including variable Oswald for testing weight selection.
+
 ## How it works
 
 Drop an image onto the empty preview, choose **Upload image**, or **Try sample image**.
@@ -82,4 +97,4 @@ in `src/components` were installed with `dx components add button loading`.
 The [sample photo](assets/alpine-lake.jfif) comes from
 [Unsplash](https://images.unsplash.com/photo-1501785888041-af3ef285b470) under the
 [Unsplash License](https://unsplash.com/license). Inter, Anton and Oswald are distributed under
-the SIL Open Font License. This software is based in part on the work of the Independent JPEG Group.
+the [SIL Open Font License](public/fonts-OFL.txt). This software is based in part on the work of the Independent JPEG Group.

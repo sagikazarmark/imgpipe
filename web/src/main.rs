@@ -13,8 +13,7 @@ use dioxus::prelude::*;
 use dioxus_icons::lucide as icon;
 use model::{Editor, ImageChange, Preview, Studio};
 
-const INTER: Asset =
-    asset!("/node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2");
+const INTER: Asset = asset!("/fonts/inter-latin-wght-normal.woff2");
 
 fn main() {
     dioxus::launch(App);

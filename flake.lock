@@ -27,6 +27,27 @@
         "type": "github"
       }
     },
+    "fontsource": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798632289,
+        "narHash": "sha256-1JQU3ZhCGANJy5T2fuIefrUI/M6aX6u90VqkY8KV+V0=",
+        "owner": "sagikazarmark",
+        "repo": "fontsource-rs",
+        "rev": "5eba729773b453f9a5741845bdc6e9d9e334dff5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "sagikazarmark",
+        "ref": "v0.1.0",
+        "repo": "fontsource-rs",
+        "type": "github"
+      }
+    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1797024251,
@@ -70,6 +91,7 @@
     "root": {
       "inputs": {
         "dioxus": "dioxus",
+        "fontsource": "fontsource",
         "nixpkgs": "nixpkgs",
         "portable-rust": "portable-rust",
         "rust-overlay": "rust-overlay"

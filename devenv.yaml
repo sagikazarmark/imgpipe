@@ -11,6 +11,8 @@ inputs:
     follows: imgpipe/rust-overlay
   dioxus:
     follows: imgpipe/dioxus
+  fontsource:
+    follows: imgpipe/fontsource
   portable-rust:
     follows: imgpipe/portable-rust
   extras:

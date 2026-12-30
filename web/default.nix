@@ -1,6 +1,7 @@
 {
   lib,
   projectArgs,
+  fetchFonts,
   callPackage,
   just,
   lld,
@@ -8,7 +9,7 @@
 }:
 
 let
-  assets = callPackage ./assets.nix { };
+  assets = callPackage ./assets.nix { inherit fetchFonts; };
 in
 buildDioxusBundle (projectArgs {
   root = ./.;
@@ -16,7 +17,6 @@ buildDioxusBundle (projectArgs {
     inherit lib;
     files = [
       ../.cargo/config.toml
-      ../crates/imgpipe/tests/fonts
       ./Cargo.toml
       ./Cargo.lock
       ./Dioxus.toml
@@ -37,6 +37,6 @@ buildDioxusBundle (projectArgs {
   preBuild = ''
     # asset! rejects symlinks that resolve outside the crate.
     cp -R ${assets}/. web/
-    (cd web && ${lib.getExe just} engine)
+    (cd web && ${lib.getExe just} build-engine)
   '';
 })

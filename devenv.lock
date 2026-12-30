@@ -67,9 +67,32 @@
         "type": "github"
       }
     },
+    "fontsource": {
+      "inputs": {
+        "nixpkgs": [
+          "imgpipe",
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798632289,
+        "narHash": "sha256-1JQU3ZhCGANJy5T2fuIefrUI/M6aX6u90VqkY8KV+V0=",
+        "owner": "sagikazarmark",
+        "repo": "fontsource-rs",
+        "rev": "5eba729773b453f9a5741845bdc6e9d9e334dff5",
+        "type": "github"
+      },
+      "original": {
+        "owner": "sagikazarmark",
+        "ref": "v0.1.0",
+        "repo": "fontsource-rs",
+        "type": "github"
+      }
+    },
     "imgpipe": {
       "inputs": {
         "dioxus": "dioxus",
+        "fontsource": "fontsource",
         "nixpkgs": [
           "nixpkgs"
         ],
@@ -171,6 +194,10 @@
           "dioxus"
         ],
         "extras": "extras",
+        "fontsource": [
+          "imgpipe",
+          "fontsource"
+        ],
         "imgpipe": "imgpipe",
         "nixpkgs": "nixpkgs",
         "nixpkgs-multiverse": "nixpkgs-multiverse",

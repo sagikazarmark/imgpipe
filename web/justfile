@@ -25,15 +25,38 @@ clippy: build-assets
 install:
     npm ci --ignore-scripts --no-audit --no-fund
 
-# Install locked dependencies and build the stylesheet and worker.
+# Install locked dependencies and build the stylesheet, fonts and worker.
 build-assets: install css engine
 
 [private]
 css:
     node_modules/.bin/tailwindcss -i style.css -o public/style.css --minify
 
+# Sync into a fresh directory so removed subsets never enter a later merge.
+fonts:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    src=$(mktemp -d)
+    trap 'rm -rf "$src"' EXIT
+    fontsource sync --locked --output "$src"
+    just prepare-fonts "$src"
+
+# The worker registers one face per family. Pin the timestamp in the TTF header.
+[private]
+[env("SOURCE_DATE_EPOCH", "0")]
+[env("LC_ALL", "C")]
+[positional-arguments]
+prepare-fonts src:
+    mkdir -p fonts
+    cp "$1/inter-latin-wght-normal.woff2" fonts/
+    pyftmerge --output-file=fonts/anton.ttf "$1"/anton-*-400-normal.ttf
+    pyftmerge --output-file=fonts/oswald.ttf "$1"/oswald-*-400-normal.ttf
+
 # Build the browser worker separately so image processing never blocks the UI.
-engine:
+engine: fonts build-engine
+
+[private]
+build-engine:
     cargo build --locked -p imgpipe-engine --release --target wasm32-unknown-unknown
     wasm-bindgen --target web --out-dir public/engine --out-name engine --no-typescript target/wasm32-unknown-unknown/release/imgpipe_engine.wasm
 

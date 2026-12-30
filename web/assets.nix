@@ -1,12 +1,19 @@
 {
   lib,
+  pkgs,
   runCommand,
+  fetchFonts,
+  python3Packages,
   importNpmLock,
   nodejs,
   just,
 }:
 
 let
+  fonts = fetchFonts {
+    inherit pkgs;
+    manifest = ./fontsource.toml;
+  };
   modules = importNpmLock.buildNodeModules {
     inherit nodejs;
     npmRoot = ./.;
@@ -22,13 +29,10 @@ let
     ];
   };
 in
-runCommand "imgpipe-web-assets" { } ''
+runCommand "imgpipe-web-assets" { nativeBuildInputs = [ python3Packages.fonttools ]; } ''
   cp -R ${src}/. .
   ln -s ${modules}/node_modules node_modules
-  ${lib.getExe just} css
-
-  # Keep the path used by asset! without copying the entire node_modules tree.
-  font=node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2
-  install -Dm644 "$font" "$out/$font"
-  mv public "$out/"
+  ${lib.getExe just} css prepare-fonts ${fonts}
+  mkdir -p "$out"
+  mv public fonts "$out/"
 ''
