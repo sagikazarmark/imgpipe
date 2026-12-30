@@ -25,8 +25,11 @@ devenv build outputs.release.targets.x86_64-unknown-linux-musl
 
 `flake.lock` pins the CLI and web build inputs. The development environment
 imports the local flake and uses its Rust and Dioxus inputs.
-`dioxus.nix` selects `dx` and `wasm-bindgen` from `web/Cargo.lock`. The sandboxed
-web build uses `web/package-lock.json` for Tailwind CSS and daisyUI.
+`dioxus.nix` selects `dx` and `wasm-bindgen` from `web/Cargo.lock`. The `web`
+build uses a separate [asset derivation](../web/assets.nix) with Tailwind CSS,
+daisyUI and Inter pinned by `web/package-lock.json`. Tailwind scans `web/src/`
+for RSX classes. The build copies the generated stylesheet and Inter font into
+the crate, then builds the WebAssembly worker before bundling the app.
 
 For local development, `devenv up web:serve` installs the locked npm
 dependencies, builds the stylesheet and worker, and starts the CSS watcher and Dioxus
