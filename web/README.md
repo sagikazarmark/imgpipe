@@ -29,8 +29,8 @@ The UI uses Inter (WOFF2) from the `@fontsource-variable/inter` npm package.
 The worker embeds the original Anton and variable Oswald TTFs from
 [Google Fonts](https://github.com/google/fonts), using Oswald's default weight
 of 400. The web build runs `just web fonts` to download them with `curl` into
-`web/fonts/`. Both local and Nix builds use the revision in [google-fonts.url](google-fonts.url).
-When updating it, also update the Nix hashes in [assets.nix](assets.nix).
+`web/fonts/`. Update the Google Fonts URL in both [justfile](justfile) and
+[assets.nix](assets.nix) together with the Nix hashes.
 
 To render an exported pipeline with the same fonts, run from the repository root:
 
