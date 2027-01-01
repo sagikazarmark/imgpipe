@@ -13,8 +13,8 @@ nix build .#imgpipe
 # Static web app, including CSS and the WebAssembly worker. Serve result/public/.
 nix build .#web
 
-# Check the Cloudflare deployment using the web build above.
-devenv shell -- just web deploy --dry-run
+# Stage the web build for local testing.
+devenv shell -- just web build
 
 # Build all CLI release archives. devenv prints the output directory.
 devenv build outputs.release
@@ -23,9 +23,9 @@ devenv build outputs.release
 devenv build outputs.release.targets.x86_64-unknown-linux-musl
 ```
 
-`flake.lock` pins the CLI and web build inputs. The development environment
-imports the local flake and uses its Rust and Dioxus inputs.
-`dioxus.nix` selects `dx` and `wasm-bindgen` from `web/Cargo.lock`. The `web`
+`flake.lock` pins the CLI and web build inputs. The development shell uses
+the flake's Rust toolchain and imports `extras/modules` for Dioxus and browsers.
+Both the shell and the flake build select `dx` and `wasm-bindgen` from `web/Cargo.lock`. The `web`
 build uses a separate [asset derivation](../web/assets.nix) with Tailwind CSS,
 daisyUI and Inter pinned by `web/package-lock.json`. Tailwind scans `web/src/`
 for RSX classes. The build copies the generated stylesheet and Inter font into
@@ -92,8 +92,9 @@ cargo +nightly fuzz run pipeline -- -dict=fuzz/pipeline.dict -max_total_time=300
 
 `devenv.nix` packages the flake's CLI for each release target using `portable-rust.nix`.
 CI builds the web app and CLI targets in parallel, uploading a `web` artifact
-and one `cli-<target>` artifact per target. After CI passes, pushes to `main`
-update the `main` Cloudflare preview. Non-bot pull requests from this repository
+and one `cli-<target>` artifact per target. When the artifacts are ready,
+`deploy` and `e2e` run independently. Pushes to `main` update the `main`
+Cloudflare preview. Non-bot pull requests from this repository
 get a `pr-<number>` preview and a comment with the link.
 
 The [manual release workflow](../.github/workflows/release.yaml) publishes
@@ -102,10 +103,10 @@ GitHub Release. Only stable releases deploy the web app to `imgpipe.skm.tools`.
 
 The version commit also updates the local `imgpipe` entry in `web/Cargo.lock`
 and `fuzz/Cargo.lock`. The workflow verifies both public crates before pushing
-the commit and annotated tag together. Publication and artifact builds then
-run in parallel against that commit.
+the version commit. The CLI and web builds must succeed before the workflow
+creates the annotated tag and publishes crates. The browser matrix runs in CI.
 
 If publication fails after tagging, fix the failure and use **Re-run failed jobs**
 in the original run. Already published crates are skipped. Check for an existing
 GitHub Release or draft after an interrupted upload. If only deployment failed,
-retry it while the `web` artifact is available (seven days).
+retry it while the `web` artifact is available (30 days).

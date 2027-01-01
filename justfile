@@ -12,7 +12,7 @@ wasm_target := "wasm32-unknown-unknown"
 ci: ci-lib web::ci
 
 # Run the library and CLI checks.
-ci-lib: fmt clippy test test-wasm features doc audit deny package
+ci-lib: check-workflows fmt clippy test test-wasm features doc audit deny package
 
 # Check formatting.
 fmt:
@@ -72,3 +72,23 @@ msrv:
 # Regenerate imgpipe's golden images (natively); review the diff before committing.
 update-goldens:
     UPDATE_GOLDENS=1 cargo test -p imgpipe --features overlay --test golden --test overlay
+
+# Validate GitHub Actions workflows.
+check-workflows:
+    actionlint .github/workflows/*.yaml
+
+# Test with a temporary devenv process manager, or reuse the running stack.
+e2e-lightpanda:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if ! devenv processes list >/dev/null 2>&1; then
+        devenv up -d web:serve lightpanda
+        trap 'devenv down' EXIT
+    fi
+    devenv processes wait --timeout 600
+    devenv shell -- just smoke-browser
+
+# Run inside the development shell with the app and Lightpanda running.
+smoke-browser:
+    test -f web/node_modules/@playwright/test/package.json || npm ci --prefix web --ignore-scripts --no-audit --no-fund
+    node web/e2e/lightpanda.mjs

@@ -23,12 +23,6 @@ let
   ];
 in
 {
-  imports = [
-    inputs.dioxus.devenvModules.default
-    (inputs.extras + "/modules/integrations/browsers.nix")
-    ./web/_devenv.nix
-  ];
-
   cachix.pull = [ "sagikazarmark-ci" ];
 
   env = {
@@ -43,6 +37,7 @@ in
 
   packages = with pkgs; [
     just
+    actionlint
 
     cargo-audit
     cargo-deny
@@ -55,6 +50,8 @@ in
     # builds, in plain C.
     nasm
   ];
+
+  imports = [ ./web/_devenv.nix ];
 
   languages.rust = {
     enable = true;

@@ -3,6 +3,10 @@ name: Deploy
 on:
   workflow_call:
     inputs:
+      web_artifact_id:
+        description: Web artifact ID from this run
+        type: string
+        required: true
       target:
         description: Cloudflare deployment target (preview or production)
         type: string
@@ -11,11 +15,21 @@ on:
         description: Commit used to build the web artifact
         type: string
         required: true
+      tag:
+        description: Required for stable promotion
+        type: string
+
+concurrency:
+  group: cloudflare-${{ inputs.target }}-${{ github.event.pull_request.number || 'main' }}
+  cancel-in-progress: ${{ inputs.target == 'preview' }}
 
 jobs:
   deploy:
     name: ${{ inputs.target }}
     runs-on: ubuntu-latest
+    if: >-
+      (inputs.target == 'production' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.tag != '') ||
+      (inputs.target == 'preview' && (github.event_name == 'push' || github.event_name == 'pull_request'))
     environment:
       name: ${{ inputs.target }}
       url: ${{ steps.preview.outputs.url || steps.production.outputs.url }}
@@ -33,12 +47,22 @@ jobs:
       - name: Download web bundle
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: web
+          artifact-ids: ${{ inputs.web_artifact_id }}
+          merge-multiple: true
           path: web/dist/public
 
       - name: Install Cloudflare CLI and Wrangler
         shell: devenv shell -- bash -eo pipefail {0}
-        run: just web install
+        run: npm ci --prefix web --ignore-scripts --no-audit --no-fund
+
+      - name: Require latest stable release at the candidate commit
+        if: inputs.target == 'production'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          test "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" = "$TAG"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$(git rev-parse HEAD)"
 
       - name: Authenticate to Cloudflare
         uses: cf-contrib/cloudflare-sts@cc2136fe4db4051f40b44e25571e799fdcf5a056 # v0.23.2

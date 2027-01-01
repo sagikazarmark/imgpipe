@@ -66,14 +66,13 @@ watch-assets:
 serve *args:
     dx serve --locked --web --interactive false --open false "$@"
 
-# Bundle the production WebAssembly app.
-bundle: build-assets
-    dx bundle --locked --release --platform web --fullstack false --debug-symbols false --out-dir dist
-
-# Package the SPA in .cloudflare/output/v1.
-build: bundle
-    node_modules/.bin/cf build
-    test -s .cloudflare/output/v1/workers/default/assets/index.html
+# Stage the Nix web build for Wrangler and browser tests.
+build:
+    cd .. && nix build .#web
+    rm -rf dist/public
+    mkdir -p dist
+    cp -R ../result/public dist/public
+    chmod -R u+w dist/public
 
 # Run native tests.
 test: build-assets
@@ -92,11 +91,5 @@ e2e-production *args:
 
 # Deploy the local Nix web build to Cloudflare Workers.
 [positional-arguments]
-deploy *args: install
-    @test -s ../result/public/index.html
-    # Wrangler copies directory permissions, so give it a writable copy.
-    rm -rf dist/public
-    mkdir -p dist
-    cp -R ../result/public dist/public
-    chmod -R u+w dist/public
+deploy *args: install build
     node_modules/.bin/cf deploy "$@"

@@ -9,18 +9,32 @@ let
   port = toString config.processes."web:serve".ports.http.value;
 in
 {
+  env = {
+    PLAYWRIGHT_BASE_URL = "http://127.0.0.1:${port}";
+    WEBKIT_EGL_VENDOR = if pkgs.stdenv.isLinux then
+      "${pkgs.mesa}/share/glvnd/egl_vendor.d/50_mesa.json" else "";
+  };
+
   packages = [ pkgs.caddy ];
 
-  env.PLAYWRIGHT_BASE_URL = "http://127.0.0.1:${port}";
+  browsers = {
+    lightpanda = {
+      enable = true;
+      serve.enable = true;
+      serve.protocols = [ "cdp" ];
+    };
 
-  browsers.playwright = {
-    enable = true;
-    packageLock = ./package-lock.json;
-    browsers = [
-      "chromium"
-      "chromium-headless-shell"
-      "ffmpeg"
-    ];
+    playwright = {
+      enable = true;
+      packageLock = ./package-lock.json;
+      browsers = [
+        "chromium"
+        "chromium-headless-shell"
+        "firefox"
+        "webkit"
+        "ffmpeg"
+      ];
+    };
   };
 
   languages.javascript = {
@@ -30,8 +44,7 @@ in
 
   dioxus = {
     enable = true;
-    web.enable = true;
-    lockFile = ./Cargo.lock;
+    cargoLock = ./Cargo.lock;
   };
 
   tasks."web:assets" = {

@@ -8,6 +8,10 @@ on:
     secrets:
       CACHIX_AUTH_TOKEN:
         required: false
+    outputs:
+      web_artifact_id:
+        description: Uploaded web artifact ID
+        value: ${{ jobs.web.outputs.web_artifact_id }}
 
 permissions:
   contents: read
@@ -17,7 +21,7 @@ jobs:
     name: CLI (${{ matrix.target }})
     runs-on: ubuntu-latest
     environment: &cache-environment
-      name: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.release_sha) && 'cachix-ci' || '' }}
+      name: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.release_sha) && vars.CACHIX_CI_CACHE && 'cachix-ci' || '' }}
       deployment: false
 
     strategy:
@@ -43,8 +47,8 @@ jobs:
         with:
           build-shell: "false"
           cachix-cache: ${{ vars.CACHIX_CI_CACHE }}
-          cachix-auth-token: ${{ secrets.CACHIX_AUTH_TOKEN }}
-          cachix-skip-push: ${{ !secrets.CACHIX_AUTH_TOKEN }}
+          cachix-auth-token: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.release_sha) && vars.CACHIX_CI_CACHE && secrets.CACHIX_AUTH_TOKEN || '' }}
+          cachix-skip-push: ${{ github.ref != 'refs/heads/main' || (github.event_name != 'push' && !inputs.release_sha) || !vars.CACHIX_CI_CACHE || !secrets.CACHIX_AUTH_TOKEN }}
 
       - name: Build
         id: build
@@ -62,11 +66,15 @@ jobs:
           path: ${{ steps.build.outputs.path }}/*.tar.gz
           compression-level: 0
           if-no-files-found: error
+          retention-days: 30
 
   web:
     name: Web
     runs-on: ubuntu-latest
     environment: *cache-environment
+
+    outputs:
+      web_artifact_id: ${{ steps.upload.outputs.artifact-id }}
 
     steps:
       - *checkout
@@ -76,9 +84,11 @@ jobs:
         run: nix build .#web
 
       - name: Upload web bundle
+        id: upload
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web
           path: result/public
+          include-hidden-files: true
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 30

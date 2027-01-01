@@ -9,8 +9,6 @@ inputs:
         follows: nixpkgs
   rust-overlay:
     follows: imgpipe/rust-overlay
-  dioxus:
-    follows: imgpipe/dioxus
   portable-rust:
     follows: imgpipe/portable-rust
   extras:
@@ -20,3 +18,5 @@ inputs:
         follows: nixpkgs
   nixpkgs-multiverse:
     url: github:fzakaria/nixpkgs-multiverse
+imports:
+  - extras/modules
