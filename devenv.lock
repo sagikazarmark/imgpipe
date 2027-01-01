@@ -166,10 +166,6 @@
     "root": {
       "inputs": {
         "devenv": "devenv",
-        "dioxus": [
-          "imgpipe",
-          "dioxus"
-        ],
         "extras": "extras",
         "imgpipe": "imgpipe",
         "nixpkgs": "nixpkgs",
