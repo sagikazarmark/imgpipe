@@ -18,6 +18,7 @@ buildDioxusBundle (projectArgs {
       ../.cargo/config.toml
       ./Cargo.toml
       ./Cargo.lock
+      ./Dioxus.toml
       ./engine
       ./protocol
       ./assets
