@@ -65,11 +65,11 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cmd-format: devenv shell -- {0}
 
-      - name: Clippy
+      - name: Run Clippy
         run: just clippy
 
   test:
-    name: Test
+    name: Tests
     runs-on: ubuntu-latest
 
     steps:
@@ -77,14 +77,14 @@ jobs:
       - *devenv
       - *rust-cache
 
-      - name: Test
+      - name: Run tests
         run: just test
 
-      - name: Package
+      - name: Verify packages
         run: just package
 
   test-wasm:
-    name: Test (wasm)
+    name: Tests (wasm32)
     runs-on: ubuntu-latest
 
     steps:
@@ -108,7 +108,7 @@ jobs:
         run: just features
 
   doc:
-    name: Doc
+    name: Docs
     runs-on: ubuntu-latest
 
     steps:
@@ -116,7 +116,7 @@ jobs:
       - *devenv
       - *rust-cache
 
-      - name: Doc
+      - name: Build documentation
         run: just doc
 
   audit:
@@ -127,7 +127,7 @@ jobs:
       - *checkout
       - *devenv
 
-      - name: Run cargo audit
+      - name: Audit dependencies
         run: just audit
 
   deny:
@@ -138,7 +138,7 @@ jobs:
       - *checkout
       - *devenv
 
-      - name: Deny
+      - name: Check dependencies
         run: just deny
 
   msrv:
@@ -159,11 +159,9 @@ jobs:
       - name: Check with the minimum supported Rust version
         run: just msrv
 
-  # Untested: these jobs have never been run. Expect to adjust them (C
-  # toolchains for libwebp, libdeflate and MozJPEG; nasm on Windows). Plain
-  # rustup, not devenv: devenv doesn't run on Windows.
+  # Use rustup on these runners because devenv doesn't run on Windows.
   other-os:
-    name: Test (${{ matrix.os }}, untested)
+    name: Tests (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
 
     defaults:
@@ -221,7 +219,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
           cmd-format: devenv shell -- {0}
 
-      - name: Lint web
+      - name: Run Clippy
         run: just web clippy
 
   web-test:
@@ -243,7 +241,7 @@ jobs:
       CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
   e2e:
-    name: Web / E2E (${{ matrix.browser }})
+    name: E2E (${{ matrix.browser }})
     needs: artifacts
     runs-on: ubuntu-latest
     timeout-minutes: 60
@@ -255,7 +253,7 @@ jobs:
       - *checkout
       - *devenv
 
-      - name: Download web assets
+      - name: Download web bundle
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           artifact-ids: ${{ needs.artifacts.outputs.web_artifact_id }}
@@ -279,7 +277,7 @@ jobs:
           retention-days: 7
 
   deploy:
-    name: Deploy
+    name: Deploy preview
     needs: artifacts
     if: >-
       github.event_name == 'push' ||
