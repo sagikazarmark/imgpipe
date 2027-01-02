@@ -40,6 +40,7 @@ fn App() -> Element {
     };
 
     rsx! {
+        document::Title { "imgpipe — Image pipeline editor" }
         document::Link { rel: "icon", href: "/logo.svg" }
         document::Stylesheet { href: "/style.css" }
         document::Style {
