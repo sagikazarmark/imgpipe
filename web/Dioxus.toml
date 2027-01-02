@@ -1,5 +1,2 @@
-[application]
-asset_dir = "public"
-
 [web.app]
 title = "imgpipe — Image pipeline editor"
