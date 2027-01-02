@@ -220,7 +220,7 @@ jobs:
       CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
 
   deploy:
-    name: Deploy
+    name: Deploy production
     needs: [version, prepare, artifacts, release]
     if: needs.version.outputs.prerelease == 'false'
     permissions:
